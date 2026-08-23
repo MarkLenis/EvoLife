@@ -15,13 +15,26 @@ namespace EvoLife.UI
             EnvironmentalEventKind.Wildfire,
             EnvironmentalEventKind.HeatWave,
             EnvironmentalEventKind.FoodBoom,
-            EnvironmentalEventKind.DiseasePressure,
-            EnvironmentalEventKind.PredatorIntroduction,
-            EnvironmentalEventKind.PredatorRemoval
+            EnvironmentalEventKind.DiseasePressure
         };
 
         public static string FormatKind(EnvironmentalEventKind kind) =>
             EnvironmentalEventKindNames.ToWireName(kind);
+
+        public static string FormatDisplayName(EnvironmentalEventKind kind)
+        {
+            switch (kind)
+            {
+                case EnvironmentalEventKind.Drought: return "Drought";
+                case EnvironmentalEventKind.Wildfire: return "Wildfire";
+                case EnvironmentalEventKind.HeatWave: return "Heat wave";
+                case EnvironmentalEventKind.FoodBoom: return "Food boom";
+                case EnvironmentalEventKind.DiseasePressure: return "Disease";
+                case EnvironmentalEventKind.PredatorIntroduction: return "Add predators";
+                case EnvironmentalEventKind.PredatorRemoval: return "Remove predator";
+                default: return FormatKind(kind);
+            }
+        }
 
         public static string FormatActiveList(IReadOnlyList<IReadOnlyEnvironmentalEvent> events, float simulationTime)
         {
@@ -85,9 +98,13 @@ namespace EvoLife.UI
             return remaining < 0f ? 0f : remaining;
         }
 
-        public static void RequestTrigger(IEnvironmentalEventCommands commands, EnvironmentalEventKind kind)
+        public static EnvironmentalEventTriggerResult RequestTrigger(
+            IEnvironmentalEventCommands commands,
+            EnvironmentalEventKind kind)
         {
-            commands?.Trigger(kind);
+            return commands != null
+                ? commands.TryTrigger(kind)
+                : EnvironmentalEventTriggerResult.Unavailable;
         }
     }
 }

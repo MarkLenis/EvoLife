@@ -21,6 +21,8 @@ namespace EvoLife.UI
         public IEpisodeMetrics Episode;
         public IReadOnlyCreatureActivity Activity;
         public IReadOnlyCreatureAiDebug AiDebug;
+        public IReadOnlyAnimalIntent Intent;
+        public IReadOnlyThreatResponse Threat;
         public int? LivingOffspringCount;
         public string ExperimentModelId;
     }
@@ -63,6 +65,9 @@ namespace EvoLife.UI
         public string InteractionRequest;
         public string EpisodeReturn;
         public string ScriptedMotive;
+        public string EcologicalIntent;
+        public string ThreatResponse;
+        public string ThreatDistance;
         public string SummaryText;
     }
 
@@ -143,7 +148,15 @@ namespace EvoLife.UI
                     ? NullToUnavailable(snapshot.AiDebug.InteractionRequest)
                     : Unavailable,
                 EpisodeReturn = FormatEpisodeReturn(snapshot.Episode),
-                ScriptedMotive = FormatMotive(snapshot.AiDebug)
+                ScriptedMotive = FormatMotive(snapshot.AiDebug),
+                EcologicalIntent = snapshot.Intent != null
+                    ? snapshot.Intent.Intent.ToString() : Unavailable,
+                ThreatResponse = snapshot.Threat != null
+                    ? snapshot.Threat.ThreatResponse.ToString() : Unavailable,
+                ThreatDistance = snapshot.Threat != null && snapshot.Threat.HasThreat
+                    && snapshot.Threat.ThreatDistance < float.MaxValue
+                    ? snapshot.Threat.ThreatDistance.ToString("0.0", CultureInfo.InvariantCulture)
+                    : Unavailable
             };
             model.SummaryText = BuildSummary(model);
             return model;
@@ -183,7 +196,8 @@ namespace EvoLife.UI
             var result = new NamedTraitDisplay[names.Length];
             for (var i = 0; i < names.Length; i++)
             {
-                var found = genome != null && genome.TryGetTrait(names[i], out var value);
+                float value = 0f;
+                var found = genome != null && genome.TryGetTrait(names[i], out value);
                 result[i] = new NamedTraitDisplay
                 {
                     Name = names[i],
@@ -228,7 +242,10 @@ namespace EvoLife.UI
                 SprintOrEffort = Unavailable,
                 InteractionRequest = Unavailable,
                 EpisodeReturn = Unavailable,
-                ScriptedMotive = Unavailable
+                ScriptedMotive = Unavailable,
+                EcologicalIntent = Unavailable,
+                ThreatResponse = Unavailable,
+                ThreatDistance = Unavailable
             };
         }
 
@@ -352,6 +369,9 @@ namespace EvoLife.UI
             builder.AppendLine("  Interaction: " + model.InteractionRequest);
             builder.AppendLine("  Episode return: " + model.EpisodeReturn);
             builder.AppendLine("  Baseline motive: " + model.ScriptedMotive);
+            builder.AppendLine("  Ecological intent: " + model.EcologicalIntent);
+            builder.AppendLine("  Predator response: " + model.ThreatResponse);
+            builder.AppendLine("  Threat distance: " + model.ThreatDistance);
             return builder.ToString();
         }
     }
