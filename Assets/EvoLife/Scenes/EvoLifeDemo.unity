@@ -584,7 +584,7 @@ GameObject:
   m_Component:
   - component: {fileID: 600001}
   m_Layer: 0
-  m_Name: Agent10_CameraRigHook
+  m_Name: CameraRigHook
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -616,7 +616,7 @@ GameObject:
   - component: {fileID: 700001}
   - component: {fileID: 700002}
   m_Layer: 0
-  m_Name: Agent10_UiCanvasHook
+  m_Name: UiCanvasHook
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

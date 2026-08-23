@@ -3,6 +3,7 @@ using Unity.MLAgents;
 using Unity.MLAgents.Actuators;
 using Unity.MLAgents.Policies;
 using Unity.MLAgents.Sensors;
+using Unity.InferenceEngine;
 #endif
 using UnityEngine;
 using EvoLife.Creatures;
@@ -173,6 +174,20 @@ namespace EvoLife.AI
         }
 
         public void SetDeterministicHeuristic(bool enabled) => deterministicHeuristic = enabled;
+
+#if EVOLIFE_MLAGENTS
+        /// <summary>Assigns the standalone model before Agent initialization.</summary>
+        public void ConfigureInference(ModelAsset model, string modelId)
+        {
+            if (model == null) throw new System.ArgumentNullException(nameof(model));
+            var parameters = GetComponent<BehaviorParameters>();
+            if (parameters == null) throw new System.InvalidOperationException("BehaviorParameters is required.");
+            parameters.Model = model;
+            parameters.BehaviorType = BehaviorType.InferenceOnly;
+            parameters.BehaviorName = string.IsNullOrWhiteSpace(modelId) ? BehaviorName : modelId;
+            controlEnabled = true;
+        }
+#endif
 
 #if EVOLIFE_MLAGENTS
         protected override void Awake()
