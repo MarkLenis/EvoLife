@@ -40,6 +40,19 @@ namespace EvoLife.Environment
             }
         }
 
+        public int DayNumber
+        {
+            get
+            {
+                if (dayDurationSeconds <= 0f)
+                {
+                    return 1;
+                }
+
+                return 1 + (int)(elapsedSeconds / dayDurationSeconds);
+            }
+        }
+
         public bool IsNight => NormalizedTimeOfDay >= nightStartNormalized;
         public bool IsDay => !IsNight;
         public DayNightPhase Phase => IsNight ? DayNightPhase.Night : DayNightPhase.Day;

@@ -55,7 +55,7 @@ Optional experiment mode: finite capacity + recharge rate. Drought can scale rec
 
 ## Biomes / zones
 
-Logical circular zones, not authored terrain or NavMesh:
+Logical circular **lobes**, not authored terrain or NavMesh. `EcosystemWorldLayout` is the canonical presentation/eval basin (playable radius 72). Grassland is the default leftover, not a covering disc:
 
 | `BiomeKind` | Typical regen | Typical plant density | Temperature bias |
 |-------------|---------------|----------------------|------------------|
@@ -64,9 +64,9 @@ Logical circular zones, not authored terrain or NavMesh:
 | Wetland | 1.1 | lower (water-focused) | cooler |
 | Rocky | 0.45 | low | hotter / drier |
 
-`BiomeMap.ResolveKind(position)` uses the first containing zone, else the default grassland. Zones may change plant spawn density, regen multipliers, temperature pressure, and which plants an event affects.
+`BiomeMap.ResolveKind(position)` uses the first containing zone, else the default grassland. Overlapping lobes must not double-place plants: `ResourceManager` accepts a sample only for the resolved zone. Demo food uses 15–20 authored patches (~320–360 plants) and 6–8 authored water sites. Training curriculum may keep a smaller world.
 
-There is no procedural mesh or NavMesh in this module. Demo ground discs live in Presentation and must not change `BiomeMap` rules. See [PRESENTATION.md](PRESENTATION.md).
+There is no procedural MeshCollider or NavMesh in this module. Demo ground meshes live in Presentation and must not change `BiomeMap` rules. See [PRESENTATION.md](PRESENTATION.md).
 
 ## Day / night
 

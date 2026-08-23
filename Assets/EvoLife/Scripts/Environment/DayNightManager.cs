@@ -26,6 +26,7 @@ namespace EvoLife.Environment
         }
 
         public float NormalizedTimeOfDay => Cycle.NormalizedTimeOfDay;
+        public int DayNumber => Cycle.DayNumber;
         public float DayDurationSeconds => Cycle.DayDurationSeconds;
         public bool IsDay => Cycle.IsDay;
         public bool IsNight => Cycle.IsNight;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using EvoLife.Common;
 using EvoLife.Environment;
@@ -29,6 +30,8 @@ namespace EvoLife.Simulation
         [SerializeField] bool spawnFoundersOnStart = true;
         [SerializeField] bool applyEnvironmentOnStart = true;
 
+        IReadOnlyList<FounderClusterSpec> founderClusters;
+
         public SimulationConfig Config => config;
         public ExtinctionState CurrentExtinction => ExtinctionEvaluator.Evaluate(populationTracker);
         public IReadOnlyDayNightState DayNight => dayNight;
@@ -57,6 +60,11 @@ namespace EvoLife.Simulation
         {
             get => applyEnvironmentOnStart;
             set => applyEnvironmentOnStart = value;
+        }
+
+        public void SetFounderClusters(IReadOnlyList<FounderClusterSpec> clusters)
+        {
+            founderClusters = clusters;
         }
 
         public void Configure(
@@ -217,7 +225,8 @@ namespace EvoLife.Simulation
                 herbivorePrefab,
                 predatorPrefab,
                 transform.position,
-                new System.Random(config.RandomSeed));
+                new System.Random(config.ToExperimentConfiguration().Seeds.FounderPositions),
+                founderClusters);
         }
     }
 }

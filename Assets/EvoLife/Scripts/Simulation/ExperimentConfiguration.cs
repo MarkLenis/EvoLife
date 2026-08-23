@@ -358,8 +358,11 @@ namespace EvoLife.Simulation
         {
             MasterSeed = masterSeed;
             FounderGenomes = DeterministicSeeds.FounderGenomes(masterSeed);
+            FounderPositions = DeterministicSeeds.FounderPositions(masterSeed);
             Reproduction = DeterministicSeeds.Reproduction(masterSeed);
-            ResourceSpawn = DeterministicSeeds.ResourceSpawn(masterSeed);
+            PlantPlacement = DeterministicSeeds.PlantPlacement(masterSeed);
+            ResourceSpawn = PlantPlacement;
+            WaterPlacement = DeterministicSeeds.WaterPlacement(masterSeed);
             EventSchedule = DeterministicSeeds.EventSchedule(masterSeed);
             TrainingRespawn = DeterministicSeeds.TrainingRespawn(masterSeed);
             EnvironmentalCreatures = DeterministicSeeds.EnvironmentalCreatures(masterSeed);
@@ -368,8 +371,11 @@ namespace EvoLife.Simulation
 
         public int MasterSeed { get; }
         public int FounderGenomes { get; }
+        public int FounderPositions { get; }
         public int Reproduction { get; }
+        public int PlantPlacement { get; }
         public int ResourceSpawn { get; }
+        public int WaterPlacement { get; }
         public int EventSchedule { get; }
         public int TrainingRespawn { get; }
         public int EnvironmentalCreatures { get; }
