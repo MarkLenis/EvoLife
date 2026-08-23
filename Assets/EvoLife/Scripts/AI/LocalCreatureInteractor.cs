@@ -54,7 +54,7 @@ namespace EvoLife.AI
             {
                 if (Time.time < nextPredatorFeedTime)
                 {
-                    LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                    Fail(CreatureActionSchema.InteractionEat, InteractionFailureReason.Cooldown);
                     return false;
                 }
                 var range = ResolveRange() * Mathf.Clamp01(settings.InteractDistance);
@@ -68,16 +68,16 @@ namespace EvoLife.AI
                     vitals.ConsumeFood(nutrition, eaten * 1.25f);
                     origin.GetComponent<EcologicalIntentController>()
                         ?.NotifyCarcassNutritionConsumed(nutrition);
-                    LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, eaten > 0f);
+                    Resolve(CreatureActionSchema.InteractionEat, eaten > 0f, carcass.transform);
                     return eaten > 0f;
                 }
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                Fail(CreatureActionSchema.InteractionEat, InteractionFailureReason.NoTarget);
                 return false;
             }
 
             if (Time.time < nextHerbivoreForageTime)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                Fail(CreatureActionSchema.InteractionEat, InteractionFailureReason.Cooldown);
                 return false;
             }
             var succeeded = ConsumeKind(ResourceKind.Plant, settings.FoodConsumeRequest, eaten =>
@@ -88,7 +88,8 @@ namespace EvoLife.AI
                 vitals.ConsumeFood(eaten, energy);
             });
             if (succeeded) nextHerbivoreForageTime = Time.time + 0.75f;
-            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, succeeded);
+            if (!succeeded && LastOutcome.Interaction != CreatureActionSchema.InteractionEat)
+                Fail(CreatureActionSchema.InteractionEat, InteractionFailureReason.Unavailable);
             return succeeded;
         }
 
@@ -96,7 +97,7 @@ namespace EvoLife.AI
         {
             if (Time.time < nextDrinkTime)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionDrink, false);
+                Fail(CreatureActionSchema.InteractionDrink, InteractionFailureReason.Cooldown);
                 return false;
             }
             var succeeded = ConsumeKind(ResourceKind.Water, settings.DrinkRequest, taken =>
@@ -104,7 +105,8 @@ namespace EvoLife.AI
                 vitals.Drink(taken);
             });
             if (succeeded) nextDrinkTime = Time.time + 0.75f;
-            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionDrink, succeeded);
+            if (!succeeded && LastOutcome.Interaction != CreatureActionSchema.InteractionDrink)
+                Fail(CreatureActionSchema.InteractionDrink, InteractionFailureReason.Unavailable);
             return succeeded;
         }
 
@@ -112,19 +114,19 @@ namespace EvoLife.AI
         {
             if (vitals == null || origin == null || !vitals.IsAlive)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                Fail(CreatureActionSchema.InteractionAttack, InteractionFailureReason.InvalidActor);
                 return false;
             }
 
             if (Time.time < nextAttackTime)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                Fail(CreatureActionSchema.InteractionAttack, InteractionFailureReason.Cooldown);
                 return false;
             }
 
             if (self != null && self.Role != CreatureRole.Predator)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                Fail(CreatureActionSchema.InteractionAttack, InteractionFailureReason.WrongRole);
                 return false;
             }
 
@@ -132,7 +134,7 @@ namespace EvoLife.AI
             var attackRange = Mathf.Max(2.8f, range * Mathf.Clamp01(settings.AttackDistance));
             if (attackRange <= 0f)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                Fail(CreatureActionSchema.InteractionAttack, InteractionFailureReason.OutOfRange);
                 return false;
             }
 
@@ -180,7 +182,7 @@ namespace EvoLife.AI
 
             if (best == null)
             {
-                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                Fail(CreatureActionSchema.InteractionAttack, InteractionFailureReason.NoTarget);
                 return false;
             }
 
@@ -208,7 +210,7 @@ namespace EvoLife.AI
                 // Nutrition is provided by the timed carcass feeding phase.
             }
 
-            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, true, killed);
+            Resolve(CreatureActionSchema.InteractionAttack, true, best.transform, killed);
             return true;
         }
 
@@ -219,21 +221,23 @@ namespace EvoLife.AI
                 vitals.CurrentActivity = ActivityLevel.Resting;
             }
 
-            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionRest, vitals != null);
+            if (vitals != null) Resolve(CreatureActionSchema.InteractionRest, true, origin);
+            else Fail(CreatureActionSchema.InteractionRest, InteractionFailureReason.InvalidActor);
         }
 
         public void RequestReproduce()
         {
             reproduction?.HandleReproduceRequest();
-            LastOutcome = new CreatureInteractionOutcome(
-                CreatureActionSchema.InteractionReproduceRequest,
-                reproduction != null);
+            if (reproduction != null) Resolve(CreatureActionSchema.InteractionReproduceRequest, true, origin);
+            else Fail(CreatureActionSchema.InteractionReproduceRequest, InteractionFailureReason.Unavailable);
         }
 
         bool ConsumeKind(ResourceKind kind, float requested, Action<float> applyTaken)
         {
             if (vitals == null || origin == null || resources == null || applyTaken == null || !vitals.IsAlive)
             {
+                Fail(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                    InteractionFailureReason.InvalidActor);
                 return false;
             }
 
@@ -241,6 +245,8 @@ namespace EvoLife.AI
             var interactRange = Mathf.Max(2.2f, range * Mathf.Clamp01(settings.InteractDistance));
             if (interactRange <= 0f)
             {
+                Fail(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                    InteractionFailureReason.OutOfRange);
                 return false;
             }
 
@@ -252,6 +258,8 @@ namespace EvoLife.AI
                 node = resources.FindNearest(origin.position, kind, range);
             if (node == null || node.IsDepleted)
             {
+                Fail(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                    node == null ? InteractionFailureReason.NoTarget : InteractionFailureReason.Depleted);
                 return false;
             }
 
@@ -266,18 +274,41 @@ namespace EvoLife.AI
             offset.y = 0f;
             if (offset.sqrMagnitude > interactRange * interactRange)
             {
+                Fail(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                    InteractionFailureReason.OutOfRange, node as Component);
                 return false;
             }
 
             var taken = node.TryConsume(Mathf.Max(0f, requested));
             if (taken <= 0f)
             {
+                Fail(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                    InteractionFailureReason.Depleted, node as Component);
                 return false;
             }
 
             applyTaken(taken);
+            Resolve(kind == ResourceKind.Plant ? CreatureActionSchema.InteractionEat : CreatureActionSchema.InteractionDrink,
+                true, node as Component, false, interactionPosition);
             return true;
         }
+
+        void Fail(int interaction, InteractionFailureReason reason, Component target = null) =>
+            LastOutcome = new CreatureInteractionOutcome(interaction, false, false, reason,
+                target != null ? target.transform : null,
+                target != null ? target.transform.position : origin != null ? origin.position : Vector3.zero);
+
+        void Resolve(int interaction, bool succeeded, Transform target, bool killed = false) =>
+            Resolve(interaction, succeeded, target, killed,
+                target != null ? target.position : origin != null ? origin.position : Vector3.zero);
+
+        void Resolve(int interaction, bool succeeded, Component target, bool killed, Vector3 contactPoint) =>
+            Resolve(interaction, succeeded, target != null ? target.transform : null, killed, contactPoint);
+
+        void Resolve(int interaction, bool succeeded, Transform target, bool killed, Vector3 contactPoint) =>
+            LastOutcome = new CreatureInteractionOutcome(interaction, succeeded, killed,
+                succeeded ? InteractionFailureReason.None : InteractionFailureReason.Unavailable,
+                target, contactPoint);
 
         float ResolveRange()
         {
