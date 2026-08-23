@@ -22,7 +22,7 @@ namespace EvoLife.AI
         [Header("Threat / hunt (distance is fraction of sense range)")]
         [SerializeField] float fleeDistance = 0.70f;
         [SerializeField] float attackDistance = 0.10f;
-        [SerializeField] float interactDistance = 0.08f;
+        [SerializeField] float interactDistance = 0.14f;
         [SerializeField] float chaseAbandonDistance = 0.92f;
 
         [Header("Stability")]
@@ -45,6 +45,8 @@ namespace EvoLife.AI
         [SerializeField] float foodEnergyGain = 4f;
         [SerializeField] float drinkRequest = 8f;
         [SerializeField] float attackDamage = 12f;
+        [SerializeField] float preyHungerRelief = 35f;
+        [SerializeField] float preyEnergyGain = 25f;
 
         public float HungerSeekThreshold
         {
@@ -184,6 +186,18 @@ namespace EvoLife.AI
             set => attackDamage = value;
         }
 
+        public float PreyHungerRelief
+        {
+            get => preyHungerRelief;
+            set => preyHungerRelief = Mathf.Max(0f, value);
+        }
+
+        public float PreyEnergyGain
+        {
+            get => preyEnergyGain;
+            set => preyEnergyGain = Mathf.Max(0f, value);
+        }
+
         public static ScriptedBaselineSettings HerbivoreDefaults() => new ScriptedBaselineSettings();
 
         public static ScriptedBaselineSettings PredatorDefaults()
@@ -197,7 +211,7 @@ namespace EvoLife.AI
                 CriticalEnergyThreshold = 0.08f,
                 FleeDistance = 0.40f,
                 AttackDistance = 0.10f,
-                InteractDistance = 0.08f,
+                InteractDistance = 0.14f,
                 ChaseAbandonDistance = 0.92f,
                 MotiveStickiness = 0.15f,
                 MinMotiveHoldSeconds = 0.35f,
@@ -212,7 +226,11 @@ namespace EvoLife.AI
                 FoodConsumeRequest = 8f,
                 FoodEnergyGain = 4f,
                 DrinkRequest = 8f,
-                AttackDamage = 12f
+                // Sustained contact is still required: typical condition/pack modifiers
+                // produce a three-to-four-hit kill rather than an arcade one-shot.
+                AttackDamage = 52f,
+                PreyHungerRelief = 35f,
+                PreyEnergyGain = 25f
             };
         }
 

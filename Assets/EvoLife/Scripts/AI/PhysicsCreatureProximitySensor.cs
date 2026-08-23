@@ -35,7 +35,12 @@ namespace EvoLife.AI
                 return;
             }
 
-            var count = Physics.OverlapSphereNonAlloc(origin.position, range, colliderBuffer);
+            var count = Physics.OverlapSphereNonAlloc(
+                origin.position,
+                range,
+                colliderBuffer,
+                SimulationLayers.CreatureMask,
+                QueryTriggerInteraction.Ignore);
             Transform bestHerbivore = null;
             Transform bestPredator = null;
             var bestHerbivoreSqr = range * range;

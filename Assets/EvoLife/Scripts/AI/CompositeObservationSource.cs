@@ -1,3 +1,4 @@
+using System;
 using EvoLife.Common;
 using EvoLife.Genetics;
 
@@ -12,6 +13,7 @@ namespace EvoLife.AI
         readonly IReadOnlyVitalState vitals;
         readonly ICreatureIdentity identity;
         readonly Genome genome;
+        readonly Func<Genome> genomeProvider;
         readonly IResourceProximitySensor resourceSensor;
         readonly ICreatureProximitySensor creatureSensor;
         readonly float[] geneticScratch = new float[CreatureObservationSchema.GeneticCount];
@@ -21,11 +23,13 @@ namespace EvoLife.AI
             ICreatureIdentity identity = null,
             Genome genome = null,
             IResourceProximitySensor resourceSensor = null,
-            ICreatureProximitySensor creatureSensor = null)
+            ICreatureProximitySensor creatureSensor = null,
+            Func<Genome> genomeProvider = null)
         {
             this.vitals = vitals;
             this.identity = identity;
             this.genome = genome;
+            this.genomeProvider = genomeProvider;
             this.resourceSensor = resourceSensor;
             this.creatureSensor = creatureSensor;
         }
@@ -43,7 +47,9 @@ namespace EvoLife.AI
             buffer[CreatureObservationSchema.IndexRole] =
                 identity != null ? ObservationMath.RoleToObservation(identity.Role) : 0f;
 
-            GeneticObservationProvider.WriteObservations(genome, geneticScratch);
+            GeneticObservationProvider.WriteObservations(
+                genomeProvider != null ? genomeProvider() : genome,
+                geneticScratch);
             for (var i = 0; i < CreatureObservationSchema.GeneticCount; i++)
             {
                 buffer[CreatureObservationSchema.IndexGenetics + i] = geneticScratch[i];

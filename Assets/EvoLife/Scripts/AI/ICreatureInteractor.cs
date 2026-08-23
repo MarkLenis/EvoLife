@@ -2,6 +2,32 @@ using EvoLife.Common;
 
 namespace EvoLife.AI
 {
+    public readonly struct CreatureInteractionOutcome
+    {
+        public CreatureInteractionOutcome(int interaction, bool succeeded, bool targetKilled = false)
+        {
+            Interaction = interaction;
+            Succeeded = succeeded;
+            TargetKilled = targetKilled;
+        }
+
+        public int Interaction { get; }
+        public bool Succeeded { get; }
+        public bool TargetKilled { get; }
+
+        public static CreatureInteractionOutcome None =>
+            new CreatureInteractionOutcome(CreatureActionSchema.InteractionNone, false);
+    }
+
+    /// <summary>
+    /// Optional outcome channel used by training rewards. Interaction ownership remains in
+    /// Creatures / Environment; this only reports whether the requested action succeeded.
+    /// </summary>
+    public interface ICreatureInteractionOutcomeSource
+    {
+        CreatureInteractionOutcome LastOutcome { get; }
+    }
+
     /// <summary>
     /// Local interaction adapter shared by PPO and the scripted baseline.
     /// Implementations must call Creatures / Environment owner APIs

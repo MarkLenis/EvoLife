@@ -11,7 +11,7 @@ namespace EvoLife.AI
     /// as PPO sensors. Shared by learned and scripted policies through the canonical
     /// action executor. Does not consult <c>PopulationTracker</c> or other global registries.
     /// </summary>
-    public sealed class LocalCreatureInteractor : ICreatureInteractor
+    public sealed class LocalCreatureInteractor : ICreatureInteractor, ICreatureInteractionOutcomeSource
     {
         const int ColliderBufferSize = 32;
 
@@ -23,6 +23,12 @@ namespace EvoLife.AI
         readonly ScriptedBaselineSettings settings;
         readonly IReproductionRequestHandler reproduction;
         readonly Collider[] colliderBuffer = new Collider[ColliderBufferSize];
+        float nextPredatorFeedTime;
+        float nextHerbivoreForageTime;
+        float nextDrinkTime;
+        float nextAttackTime;
+
+        public CreatureInteractionOutcome LastOutcome { get; private set; }
 
         public LocalCreatureInteractor(
             CreatureVitals vitals,
@@ -42,39 +48,100 @@ namespace EvoLife.AI
             this.reproduction = reproduction;
         }
 
-        public bool TryEat() => ConsumeKind(ResourceKind.Plant, settings.FoodConsumeRequest, eaten =>
+        public bool TryEat()
         {
-            var energy = settings.FoodConsumeRequest > 0.0001f
-                ? settings.FoodEnergyGain * (eaten / settings.FoodConsumeRequest)
-                : 0f;
-            vitals.ConsumeFood(eaten, energy);
-        });
+            if (self != null && self.Role == CreatureRole.Predator)
+            {
+                if (Time.time < nextPredatorFeedTime)
+                {
+                    LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                    return false;
+                }
+                var range = ResolveRange() * Mathf.Clamp01(settings.InteractDistance);
+                if (CarcassFood.TryFindNearest(origin.position, range, out var carcass, out _))
+                {
+                    // A pack now occupies and consumes a deer over an observable feeding
+                    // period instead of deleting all nutrition in a few decision ticks.
+                    var eaten = carcass.Consume(Mathf.Min(2.5f, settings.FoodConsumeRequest));
+                    if (eaten > 0f) nextPredatorFeedTime = Time.time + 3f;
+                    var nutrition = eaten * 3f;
+                    vitals.ConsumeFood(nutrition, eaten * 1.25f);
+                    origin.GetComponent<EcologicalIntentController>()
+                        ?.NotifyCarcassNutritionConsumed(nutrition);
+                    LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, eaten > 0f);
+                    return eaten > 0f;
+                }
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                return false;
+            }
 
-        public bool TryDrink() => ConsumeKind(ResourceKind.Water, settings.DrinkRequest, taken =>
+            if (Time.time < nextHerbivoreForageTime)
+            {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, false);
+                return false;
+            }
+            var succeeded = ConsumeKind(ResourceKind.Plant, settings.FoodConsumeRequest, eaten =>
+            {
+                var energy = settings.FoodConsumeRequest > 0.0001f
+                    ? settings.FoodEnergyGain * (eaten / settings.FoodConsumeRequest)
+                    : 0f;
+                vitals.ConsumeFood(eaten, energy);
+            });
+            if (succeeded) nextHerbivoreForageTime = Time.time + 0.75f;
+            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionEat, succeeded);
+            return succeeded;
+        }
+
+        public bool TryDrink()
         {
-            vitals.Drink(taken);
-        });
+            if (Time.time < nextDrinkTime)
+            {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionDrink, false);
+                return false;
+            }
+            var succeeded = ConsumeKind(ResourceKind.Water, settings.DrinkRequest, taken =>
+            {
+                vitals.Drink(taken);
+            });
+            if (succeeded) nextDrinkTime = Time.time + 0.75f;
+            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionDrink, succeeded);
+            return succeeded;
+        }
 
         public bool TryAttack()
         {
             if (vitals == null || origin == null || !vitals.IsAlive)
             {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
+                return false;
+            }
+
+            if (Time.time < nextAttackTime)
+            {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
                 return false;
             }
 
             if (self != null && self.Role != CreatureRole.Predator)
             {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
                 return false;
             }
 
             var range = ResolveRange();
-            var attackRange = range * Mathf.Clamp01(settings.AttackDistance);
+            var attackRange = Mathf.Max(2.8f, range * Mathf.Clamp01(settings.AttackDistance));
             if (attackRange <= 0f)
             {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
                 return false;
             }
 
-            var count = Physics.OverlapSphereNonAlloc(origin.position, attackRange, colliderBuffer);
+            var count = Physics.OverlapSphereNonAlloc(
+                origin.position,
+                attackRange,
+                colliderBuffer,
+                SimulationLayers.CreatureMask,
+                QueryTriggerInteraction.Ignore);
             CreatureVitals best = null;
             var bestSqr = attackRange * attackRange;
 
@@ -113,11 +180,35 @@ namespace EvoLife.AI
 
             if (best == null)
             {
+                LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, false);
                 return false;
             }
 
-            best.ApplyDamage(Mathf.Max(0f, settings.AttackDamage), DeathCause.Predation);
+            var targetGroup = best.GetComponent<SocialGroupMember>();
+            var isolation = targetGroup == null || targetGroup.NearbyMemberCount <= 0
+                ? 1f
+                : Mathf.Clamp01(Vector3.Distance(best.transform.position, targetGroup.GroupCenter) / 10f);
+            var vulnerability = PredationEcology.Vulnerability(
+                Ratio(best.Health, best.MaxHealth),
+                Ratio(best.Energy, best.MaxEnergy),
+                Ratio(best.Hunger, best.MaxHunger),
+                Ratio(best.Thirst, best.MaxThirst),
+                Ratio(best.Age, best.MaxAge),
+                isolation);
+            var ownGroup = origin.GetComponent<SocialGroupMember>();
+            var packSupport = ownGroup != null ? ownGroup.NearbyMemberCount : 0;
+            best.ApplyDamage(
+                PredationEcology.AttackDamage(settings.AttackDamage, vulnerability, packSupport),
+                DeathCause.Predation);
+            nextAttackTime = Time.time + 0.40f;
             vitals.CurrentActivity = ActivityLevel.Attacking;
+            var killed = !best.IsAlive;
+            if (killed)
+            {
+                // Nutrition is provided by the timed carcass feeding phase.
+            }
+
+            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionAttack, true, killed);
             return true;
         }
 
@@ -127,11 +218,16 @@ namespace EvoLife.AI
             {
                 vitals.CurrentActivity = ActivityLevel.Resting;
             }
+
+            LastOutcome = new CreatureInteractionOutcome(CreatureActionSchema.InteractionRest, vitals != null);
         }
 
         public void RequestReproduce()
         {
             reproduction?.HandleReproduceRequest();
+            LastOutcome = new CreatureInteractionOutcome(
+                CreatureActionSchema.InteractionReproduceRequest,
+                reproduction != null);
         }
 
         bool ConsumeKind(ResourceKind kind, float requested, Action<float> applyTaken)
@@ -142,19 +238,31 @@ namespace EvoLife.AI
             }
 
             var range = ResolveRange();
-            var interactRange = range * Mathf.Clamp01(settings.InteractDistance);
+            var interactRange = Mathf.Max(2.2f, range * Mathf.Clamp01(settings.InteractDistance));
             if (interactRange <= 0f)
             {
                 return false;
             }
 
-            var node = resources.FindNearest(origin.position, kind, range);
+            IResourceNode node = null;
+            var ecologicalIntent = origin.GetComponent<EcologicalIntentController>();
+            if (ecologicalIntent != null)
+                ecologicalIntent.TryGetAssignedResource(kind, out node);
+            if (node == null)
+                node = resources.FindNearest(origin.position, kind, range);
             if (node == null || node.IsDepleted)
             {
                 return false;
             }
 
-            var offset = node.Position - origin.position;
+            var interactionPosition = node.Position;
+            if (node is IWaterAccessProvider water
+                && water.TryGetNearestAccessPoint(origin.position, out var accessPoint))
+            {
+                interactionPosition = accessPoint;
+            }
+
+            var offset = interactionPosition - origin.position;
             offset.y = 0f;
             if (offset.sqrMagnitude > interactRange * interactRange)
             {
@@ -176,5 +284,8 @@ namespace EvoLife.AI
             var range = senseRange != null ? senseRange() : 0f;
             return range > 0f ? range : 0f;
         }
+
+        static float Ratio(float value, float maximum) =>
+            maximum > 0f ? Mathf.Clamp01(value / maximum) : 0f;
     }
 }

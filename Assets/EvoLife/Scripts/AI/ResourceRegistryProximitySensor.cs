@@ -57,12 +57,20 @@ namespace EvoLife.AI
             var position = origin();
             var node = findNearest(position, kind, range);
             var present = node != null && !node.IsDepleted;
+            var targetPosition = present ? node.Position : position;
+            if (present
+                && node is EvoLife.Common.IWaterAccessProvider water
+                && water.TryGetNearestAccessPoint(position, out var accessPoint))
+            {
+                targetPosition = accessPoint;
+            }
+
             ObservationMath.WriteLocalProximity(
                 buffer,
                 offset,
                 position,
                 rotation(),
-                present ? node.Position : position,
+                targetPosition,
                 range,
                 present);
         }

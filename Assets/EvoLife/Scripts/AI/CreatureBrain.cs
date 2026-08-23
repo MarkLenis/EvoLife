@@ -26,6 +26,7 @@ namespace EvoLife.AI
         [Tooltip("If enabled, ignore role defaults and use the inline settings below (when no profile is assigned).")]
         [SerializeField] bool useInlineBaselineSettings;
         [SerializeField] ScriptedBaselineSettings baselineSettings = new ScriptedBaselineSettings();
+        [SerializeField, Range(2, 3)] int observationSchemaVersion = 2;
 
         int policySeed;
         bool hasPolicySeed;
@@ -34,7 +35,7 @@ namespace EvoLife.AI
         IEpisodeRewardCalculator rewards;
         ICreaturePolicy policy;
         CreatureControlMode controlMode;
-        readonly float[] ppoObservationScratch = new float[CreatureObservationSchema.Size];
+        readonly float[] ppoObservationScratch = new float[CreatureObservationSchemaV3.Size];
 
         string debugControlMode = "None";
         string debugBehaviorName = "";
@@ -95,8 +96,6 @@ namespace EvoLife.AI
 
         public SensedTargetDebug HeuristicTarget => debugHeuristic;
 
-        public CreatureControlMode ActiveControlMode => controlMode;
-
         public float EpisodeSurvivalSeconds => vitals != null ? vitals.Age : 0f;
 
         public bool HasEpisodeReturn =>
@@ -143,13 +142,7 @@ namespace EvoLife.AI
                 resourceRegistry = FindObjectOfType<ResourceRegistry>();
             }
 
-            observations = CreatureObservationFactory.Create(
-                vitals,
-                identity,
-                genome,
-                motor,
-                transform,
-                resourceRegistry);
+            RebuildObservations();
             rewards = new TrainingRewardCalculator(rewardSettings);
             BindCanonicalInteractor();
             ApplyControlMode();
@@ -159,6 +152,34 @@ namespace EvoLife.AI
         {
             policyKind = kind;
             ApplyControlMode();
+        }
+
+        public void SetObservationSchemaVersion(int version)
+        {
+            observationSchemaVersion = version >= 3 ? 3 : 2;
+            RebuildObservations();
+            ApplyControlMode();
+        }
+
+        void RebuildObservations()
+        {
+            var legacy = CreatureObservationFactory.Create(vitals, identity, genome, motor, transform, resourceRegistry);
+            if (observationSchemaVersion < 3)
+            {
+                observations = legacy;
+                return;
+            }
+
+            observations = new GoalConditionedObservationSource(
+                legacy,
+                transform,
+                GetComponent<EcologicalIntentController>(),
+                actionExecutor,
+                GetComponent<SocialGroupMember>(),
+                FindFirstObjectByType<DayNightManager>(),
+                FindFirstObjectByType<SeasonManager>(),
+                FindFirstObjectByType<ResourceManager>(),
+                WorldBoundsState.Radius);
         }
 
         public void SetPolicySeed(int seed)
