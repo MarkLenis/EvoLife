@@ -38,7 +38,7 @@ Point Unity `BackendClient.baseUrl` at `http://127.0.0.1:8000`.
 ### Training setup (optional)
 
 ```bash
-pip install mlagents  # version compatible with ML-Agents 2.0.x
+pip install mlagents==1.1.0  # matches com.unity.ml-agents 4.0.x
 chmod +x Training/scripts/*.sh
 # Start Unity with the Agent scene, then:
 ./Training/scripts/train_herbivore.sh
@@ -107,11 +107,17 @@ source .venv/bin/activate  # if needed
 pytest -q
 ```
 
-### Unity EditMode
+### Unity EditMode (CLI)
 
-1. Open Window → General → Test Runner.
-2. Select **EditMode**.
-3. Run EditMode `ExperimentConfigurationTests`, `GeneticOperatorsTests`, `CreatureBiologyTests`, `VitalObservationSourceTests`, `PopulationTrackerTests`, `AnalyticsCollectorTests`, `AnalyticsExportControllerTests`, `CreatureObservationSchemaTests`, `CompositeObservationSourceTests`, `CreatureProximitySelectionTests`, `CreatureActionSchemaTests`, `TrainingRewardCalculatorTests`, `BaselineMotiveEvaluatorTests`, `ScriptedBaselinePolicyTests`, `ReproductionTests`, `PlantResourceTests`, `EnvironmentalEventTests`, `PresentationTests`, `DesktopUiPresenterTests`.
+```text
+Unity.exe -batchmode -nographics -projectPath <repo> -runTests -testPlatform EditMode -testResults <repo>/TestResults-EditMode.xml
+```
+
+Scene/layer setup:
+
+```text
+Unity.exe -batchmode -nographics -projectPath <repo> -executeMethod EvoLife.EditorTools.EcosystemSceneCli.ApplySceneSetup -quit
+```
 
 ### Unity PlayMode
 

@@ -118,6 +118,9 @@ Starter signals (experimental, not tuned):
 | Health loss | `-0.2 * Δhealth` | When health ratio drops |
 | Critical need | `-0.004` | If hunger or thirst ratio ≥ 0.85 |
 | Death | `-1.0` and **end episode** | |
+| Successful eat / drink | `+0.03` | Interaction succeeded; vital deltas are scored separately |
+| Successful attack | `+0.05` | Predator-only because herbivore attacks are rejected |
+| Predator kill | `+1.0` | Also grants prey nutrition through `CreatureVitals.ConsumeFood` |
 
 Critical-need penalty keeps a stationary starving agent from farming the alive bonus. Sitting still still leads to death because biology continues to drain needs.
 
@@ -165,9 +168,9 @@ Starter trainer values: PPO, 128 hidden units × 2 layers, batch 1024, buffer 10
 
 See [Training/README.md](../Training/README.md):
 
-```bash
-./Training/scripts/train_herbivore.sh
-# Unity: CreatureBrain = LearnedPpo, press Play
+```powershell
+.\Training\scripts\train.ps1 -Role combined -SmokeTest -Rebuild
+.\Training\scripts\train.ps1 -Role combined -Stages 1,2,3,4
 ```
 
 ## Prefab checklist
