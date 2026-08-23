@@ -8,8 +8,8 @@ namespace EvoLife.Presentation
     /// </summary>
     public static class PhenotypeVisualScale
     {
-        public const float Minimum = 0.75f;
-        public const float Maximum = 1.35f;
+        public const float Minimum = 0.80f;
+        public const float Maximum = 1.25f;
         public const float Neutral = 1f;
 
         public static float ForBodySize(float bodySizeMultiplier)

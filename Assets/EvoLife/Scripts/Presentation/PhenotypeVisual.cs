@@ -17,30 +17,20 @@ namespace EvoLife.Presentation
 
         CreatureGenome genome;
         CreatureIdentity identity;
-        readonly MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
+        MaterialPropertyBlock propertyBlock;
         static readonly int ColorId = Shader.PropertyToID("_Color");
         Renderer[] renderers = System.Array.Empty<Renderer>();
 
         public Transform VisualRoot => visualRoot;
         public float AppliedScale { get; private set; } = 1f;
 
-        void Awake()
-        {
-            genome = GetComponent<CreatureGenome>();
-            identity = GetComponent<CreatureIdentity>();
-            if (visualRoot == null)
-            {
-                var found = transform.Find(PresentationPrimitives.VisualRootName);
-                visualRoot = found;
-            }
-
-            CacheRenderers();
-        }
+        void Awake() => Bind();
 
         void LateUpdate() => Apply();
 
         public void Apply()
         {
+            Bind();
             if (applyBodySize)
             {
                 ApplyScale();
@@ -86,9 +76,10 @@ namespace EvoLife.Presentation
                     ? shared.GetColor("_Color")
                     : Color.white;
                 var tinted = Color.Lerp(baseColor, Color.white, shift);
-                renderer.GetPropertyBlock(propertyBlock);
-                propertyBlock.SetColor(ColorId, tinted);
-                renderer.SetPropertyBlock(propertyBlock);
+                var block = PropertyBlock();
+                renderer.GetPropertyBlock(block);
+                block.SetColor(ColorId, tinted);
+                renderer.SetPropertyBlock(block);
             }
         }
 
@@ -101,6 +92,57 @@ namespace EvoLife.Presentation
             }
 
             renderers = visualRoot.GetComponentsInChildren<Renderer>(true);
+        }
+
+        void Bind()
+        {
+            if (genome == null)
+            {
+                genome = GetComponent<CreatureGenome>();
+            }
+
+            if (identity == null)
+            {
+                identity = GetComponent<CreatureIdentity>();
+            }
+
+            if (visualRoot == null)
+            {
+                visualRoot = transform.Find(PresentationPrimitives.VisualRootName);
+                CacheRenderers();
+            }
+            else if (NeedsRendererRefresh())
+            {
+                CacheRenderers();
+            }
+        }
+
+        bool NeedsRendererRefresh()
+        {
+            if (renderers == null || renderers.Length == 0)
+            {
+                return true;
+            }
+
+            for (var i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        MaterialPropertyBlock PropertyBlock()
+        {
+            if (propertyBlock == null)
+            {
+                propertyBlock = new MaterialPropertyBlock();
+            }
+
+            return propertyBlock;
         }
     }
 }

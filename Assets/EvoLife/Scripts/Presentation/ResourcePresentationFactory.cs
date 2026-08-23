@@ -1,4 +1,5 @@
 using UnityEngine;
+using EvoLife.Common;
 using EvoLife.Environment;
 
 namespace EvoLife.Presentation
@@ -17,6 +18,7 @@ namespace EvoLife.Presentation
             }
 
             go.AddComponent<PlantResource>();
+            SimulationLayers.Apply(go, SimulationLayers.ResourceNode);
             go.AddComponent<PlantPresentation>().EnsureVisuals();
             return go;
         }
@@ -30,6 +32,7 @@ namespace EvoLife.Presentation
             }
 
             go.AddComponent<WaterSource>();
+            SimulationLayers.Apply(go, SimulationLayers.ResourceNode);
             go.AddComponent<WaterPresentation>().EnsureVisuals();
             return go;
         }

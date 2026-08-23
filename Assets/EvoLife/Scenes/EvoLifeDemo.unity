@@ -130,9 +130,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 10113781b05e1804db2c388cf7983b2a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.SimulationClock
+  timeScale: 1
+  isPaused: 0
+  drivesUnityTimeScale: 1
 --- !u!114 &100003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -142,7 +145,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: a5ddc57ce46be794bb5aadb89ceec2ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.SimulationRunner
   clock: {fileID: 100002}
@@ -157,7 +160,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: ea79520fb3afd134bb6ec5e83fd4bd0a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.PopulationTracker
 --- !u!114 &100005
@@ -169,7 +172,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 087137a9faa61d54fb93e872ac928655, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.CreatureLifecycleHub
   populationTracker: {fileID: 100004}
@@ -182,7 +185,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e0424de56e98ca2418d12ff64f3d394b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.CreatureSpawner
   populationTracker: {fileID: 100004}
@@ -197,7 +200,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 084f3c78f4c2d3b4988c64f38eb1abbc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.ReproductionSystem
   spawner: {fileID: 100006}
@@ -213,7 +216,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 61fc53bb3d3715d499978298d89646d1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.EcosystemManager
   clock: {fileID: 100002}
@@ -237,7 +240,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 63fb84a8a91f91e4884fc50dbf22a22d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.EnvironmentalCreatureBridge
   spawner: {fileID: 100006}
@@ -252,7 +255,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 984252a4380adac41ad999a7810636be, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Simulation::EvoLife.Simulation.TrainingRespawnController
   spawner: {fileID: 100006}
@@ -268,6 +271,7 @@ GameObject:
   - component: {fileID: 200001}
   - component: {fileID: 200002}
   - component: {fileID: 200003}
+  - component: {fileID: 200004}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -282,14 +286,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 200000}
-  m_LocalRotation: {x: 0.3420201, y: 0, z: 0, w: 0.9396926}
-  m_LocalPosition: {x: 0, y: 28, z: -32}
+  m_LocalRotation: {x: 0.3236, y: 0, z: 0, w: 0.9462}
+  m_LocalPosition: {x: 0, y: 48, z: -62}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 1
-  m_LocalEulerAnglesHint: {x: 40, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 37.76, y: 0, z: 0}
 --- !u!20 &200002
 Camera:
   m_ObjectHideFlags: 0
@@ -314,7 +318,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 0.3
-  far clip plane: 200
+  far clip plane: 400
   field of view: 50
   orthographic: 0
   orthographic size: 5
@@ -341,6 +345,18 @@ AudioListener:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 200000}
   m_Enabled: 1
+--- !u!114 &200004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 200000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae170551f79d49140a77bcf696e1d4fc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EvoLife.UI::EvoLife.UI.DesktopCameraController
 --- !u!1 &300000
 GameObject:
   m_ObjectHideFlags: 0
@@ -479,7 +495,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 400000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: ea77e190f28ce924e92f673eb5cbf02c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Environment::EvoLife.Environment.ResourceRegistry
 --- !u!114 &400003
@@ -491,7 +507,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 400000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 08af91b6dcc5a204996a8d9277a43f2d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Environment::EvoLife.Environment.ResourceManager
   registry: {fileID: 400002}
@@ -508,7 +524,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 400000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e00dec05e83e9a541a12c0a47785ba37, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Environment::EvoLife.Environment.DayNightManager
   dayDurationSeconds: 120
@@ -523,7 +539,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 400000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 97ec16062669002469cceeffb623020e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Environment::EvoLife.Environment.EnvironmentalEventManager
   resourceManager: {fileID: 400003}
@@ -598,6 +614,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 700001}
+  - component: {fileID: 700002}
   m_Layer: 0
   m_Name: Agent10_UiCanvasHook
   m_TagString: Untagged
@@ -620,6 +637,26 @@ Transform:
   m_Father: {fileID: 0}
   m_RootOrder: 6
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &700002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 700000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c58e7b39d1a4f26a83b5cd170e4926f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: EvoLife.UI::EvoLife.UI.GameHud
+  clock: {fileID: 100002}
+  lifecycleHub: {fileID: 100005}
+  dayNightBehaviour: {fileID: 400004}
+  cameraController: {fileID: 200004}
+  selectionController: {fileID: 0}
+  visible: 1
+  toggleHudKey: 104
+  togglePauseKey: 112
 --- !u!1 &800000
 GameObject:
   m_ObjectHideFlags: 0
@@ -665,7 +702,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 800000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e3fb2d638b9057e418ae68bd958e56d3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.PresentationDemoBootstrap
   clock: {fileID: 100002}
@@ -687,8 +724,8 @@ MonoBehaviour:
   ground: {fileID: 800004}
   sun: {fileID: 300002}
   worldRoot: {fileID: 500001}
-  herbivores: 24
-  predators: 6
+  herbivores: 64
+  predators: 8
 --- !u!114 &800003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -698,7 +735,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 800000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 1251ad28fe2753a4f8ab8cf78d45d786, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.PresentationWorldBuilder
   resourceManager: {fileID: 400003}
@@ -715,7 +752,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 800000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 6df6da93bd9d4074da727ef6381f67de, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.BiomeGroundPresenter
   worldRoot: {fileID: 500001}
@@ -729,7 +766,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 800000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 510e117a66e76424d964ccf61b7aa9a3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.DayNightLightingPresenter
   sun: {fileID: 300002}
@@ -743,7 +780,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 800000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 30bd98dcf50a31241b2ed38c5431d63a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.EnvironmentalEventVisualAdapter
   events: {fileID: 400005}
@@ -759,7 +796,7 @@ GameObject:
   m_Component:
   - component: {fileID: 900001}
   - component: {fileID: 900002}
-  m_Layer: 0
+  m_Layer: 10
   m_Name: GroundCollider
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -792,5 +829,131 @@ BoxCollider:
   m_IsTrigger: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Size: {x: 56, y: 0.1, z: 56}
+  m_Size: {x: 144, y: 0.1, z: 144}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &910000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 910001}
+  m_Layer: 0
+  m_Name: RuntimeCreatures
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &910001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 920001}
+  - {fileID: 930001}
+  m_Father: {fileID: 0}
+  m_RootOrder: 9
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &920000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 920001}
+  m_Layer: 0
+  m_Name: Herbivores
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &920001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 920000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 910001}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &930000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 930001}
+  m_Layer: 0
+  m_Name: Predators
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &930001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 930000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 910001}
+  m_RootOrder: 1
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &940000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 940001}
+  m_Layer: 0
+  m_Name: PresentationAnchors
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &940001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 940000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 10
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

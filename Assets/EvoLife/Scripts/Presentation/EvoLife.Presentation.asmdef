@@ -7,7 +7,9 @@
     "EvoLife.Genetics",
     "EvoLife.Environment",
     "EvoLife.Simulation",
-    "EvoLife.AI"
+    "EvoLife.AI",
+    "Unity.ML-Agents",
+    "Unity.AI.Navigation"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

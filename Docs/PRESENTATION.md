@@ -13,28 +13,34 @@ Related: [PERFORMANCE.md](PERFORMANCE.md), [ENVIRONMENT.md](ENVIRONMENT.md), [EN
 
 `EvoLifeDemo` is **not** the default ML-Agents training environment. Train in a minimal scene (Bootstrap or a dedicated training scene). Demo numbers are not experiment results.
 
+## Guided professor showcase
+
+The demo starts with a five-chapter, 5–8 minute guided view: ecosystem overview, animal decisions, lineage variation, wildfire/recovery experiment, and a run summary. It uses the live simulation and only changes camera, selection, speed, and existing event commands. **Sandbox** restores the complete ecosystem lab and manual camera immediately.
+
+Demo navigation polish is intentionally presentation-only. `PresentationDemoBootstrap` enables obstacle sweep-and-slide, soft animal separation, and deterministic prey escape-route assistance after policy output. Training scenes keep these options disabled, and the ML-Agents observation/action schemas are unchanged.
+
 ## What the demo communicates
 
-- Ecosystem extent: a ground disc at `DemoBiomeLayout.WorldRadius` (28)
-- Resource locations: plant meshes plus wetland ponds from `WaterSource`
-- Biome differences: grassland / forest / wetland / rocky ground colors
-- Herbivore vs predator: green rounded body vs rust elongated body, snout on +Z
+- Ecosystem extent: playable radius `EcosystemWorldLayout.PlayableRadius` (72), visual extent ~95
+- Resource locations: edible plant patches plus 7 authored `WaterSource` sites
+- Biome differences: irregular grassland basin, northern forest lobes, southwest wetland, southeast rocky shelf
+- Herbivore vs predator: low-poly deer and wolf silhouettes, facing the creature root's +Z
 - Population motion: existing `PlanarMoveActionExecutor` locomotion (no second controller)
 
-Default demo spawn counts (editable on `PresentationDemoBootstrap`): **24 herbivores**, **6 predators**. Caps remain 80 / 24. These are presentation defaults, not proven performance ceilings.
+Default demo spawn counts (editable on `PresentationDemoBootstrap`): **64 herbivores**, **8 predators**. Caps are 80 / 12. Enable `fullLoadBenchmark` to start at 80 / 12. These are presentation defaults, not proven performance ceilings.
 
 ## Biome visual mapping
 
-Logical zones are unchanged (`BiomeMap`, first containing zone wins, else grassland). Visual discs match those circles:
+Logical zones are Environment-owned (`EcosystemWorldLayout` lobes, first containing zone wins, else grassland). Visual meshes are irregular blobs, not four circles:
 
-| Biome | Center | Radius | Visual |
-|-------|--------|--------|--------|
-| Forest | (-16, 0, 14) | 13 | dark green disc + decorative trees (not food) |
-| Wetland | (18, 0, 12) | 11 | teal disc; drinkable ponds from `WaterSource` |
-| Rocky | (2, 0, -18) | 13 | tan disc |
-| Grassland | origin / default | 28 | light green disc under the others |
+| Biome | Placement | Visual |
+|-------|-----------|--------|
+| Forest | north / northwest lobes around `ForestCenter` | dark green blob + decorative trees (not food) |
+| Wetland | southwest floodplain around `WetlandCenter` | teal blob; drinkable ponds from authored `WaterSource` |
+| Rocky | south / southeast shelf around `RockyCenter` | tan blob + rock landmarks |
+| Grassland | default leftover | light green noisy disc under the others |
 
-Specialized zones are listed **before** the large grassland zone so `BiomeMap.ResolveKind` still prefers forest/wetland/rocky. Regen, density, and temperature use existing `BiomeMap.Default*` values. Shaders never own biome logic.
+Specialized lobes are listed **before** grassland default so `BiomeMap.ResolveKind` still prefers forest/wetland/rocky. Regen, density, and temperature use existing `BiomeMap.Default*` values. Shaders never own biome logic.
 
 ## Creature prefab hierarchy
 
@@ -53,19 +59,37 @@ Creature root          simulation + AI + collider live here
 ├─ CreaturePresentation
 ├─ PhenotypeVisual
 └─ Visual/                      meshes only; scaled by body_size
-   ├─ Body
-   ├─ Head
-   ├─ Snout                     marks forward (+Z)
-   └─ EarL / EarR
+   └─ ImportedModel/            generated prefab wrapper; presentation only
+      └─ Quaternius deer/wolf model + Animator (root motion disabled)
 ```
 
 `CreaturePresentationFactory` builds this at runtime for the demo. Checked-in prefabs under `Assets/EvoLife/Prefabs/Creatures/` are the same contract for manual assignment.
 
 Do not put locomotion or vitals on visual children. Swap meshes under `Visual/` without touching the root.
+If the generated catalog is unavailable, `CreaturePresentation` falls back to the
+original primitive silhouettes so simulation scenes remain functional.
+
+## Imported presentation assets
+
+Licensed source FBX files live under `Assets/EvoLife/ThirdParty/Quaternius/`.
+EvoLife-owned normalized prefab wrappers, controllers, and the runtime catalog are
+generated with:
+
+```bash
+Unity.exe -batchmode -nographics -projectPath <repo> -executeMethod EvoLife.EditorTools.PresentationAssetCli.ApplyAssets -quit
+```
+
+The generated catalog is loaded only by Presentation code. Decorative instances
+are collider-free and use shared, instanced material variants generated under
+`Assets/EvoLife/Materials/Imported/`. These variants preserve the source palette
+with the light-independent, faceted `EvoLife/StylizedImported` shader, so animals
+and decor remain readable throughout the day/night cycle without losing their
+low-poly form or requiring per-object materials. See
+[THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md).
 
 ### Phenotype visuals
 
-- `body_size` scales **only** the `Visual` child via `PhenotypeVisualScale` (clamped to `[0.75, 1.35]`).
+- `body_size` scales **only** the `Visual` child via `PhenotypeVisualScale` (clamped to `[0.80, 1.25]`).
 - Root collider, motor speeds, and sensing range are **not** changed. Body size is visual-only.
 - Optional generation tint (disabled by default) lightens materials with `MaterialPropertyBlock`; it has no gameplay effect.
 - Aggression is not visualized as a combat stat.
@@ -129,7 +153,7 @@ Presentation does **not** own camera controls, selection, inspector, dashboard, 
 
 Hooks in `EvoLifeDemo.unity`:
 
-1. `Main Camera` / `Agent10_CameraRigHook` — attach `DesktopCameraController` + `CreatureSelectionController` on the existing camera. Do **not** add a second enabled camera.
+1. `Main Camera` / `Agent10_CameraRigHook` — attach `DesktopCameraController` + `CreatureSelectionController` on the existing camera. Do **not** add a second enabled camera. Presentation provides `CameraAnchor_Ecology` and `CameraAnchor_WorldLayout` (plus forest/wetland/rocky). Keys **1–5** snap to those anchors.
 2. `Agent10_UiCanvasHook` — parent or place `DesktopDebugUi` here (runtime Canvas).
 3. Wire HUD/inspector to existing `SimulationClock`, `PopulationTracker`, `EcosystemManager`, `EnvironmentalEventManager`. See [UI_DEBUG.md](UI_DEBUG.md).
 4. Keep `PresentationDemoBootstrap` / world visuals. Do not duplicate `DayNightLightingPresenter` as a second sun controller.

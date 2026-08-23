@@ -35,6 +35,11 @@ namespace EvoLife.Presentation
 
         public void Build()
         {
+            if (Built)
+            {
+                return;
+            }
+
             if (resourceManager != null)
             {
                 resourceManager.EnsurePlaced();
@@ -64,7 +69,42 @@ namespace EvoLife.Presentation
             }
 
             eventVisuals?.RefreshVisuals();
+            DemoWorldDecor.Build(worldRoot);
+            var anchors = PresentationCameraAnchors.Ensure(worldRoot != null ? worldRoot.parent : transform);
+            FrameMainCamera(anchors);
             Built = true;
+        }
+
+        static void FrameMainCamera(Transform anchors)
+        {
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                return;
+            }
+
+            camera.farClipPlane = Mathf.Max(camera.farClipPlane, 400f);
+            Transform ecology = null;
+            if (anchors != null)
+            {
+                ecology = anchors.Find(PresentationCameraAnchors.Ecology);
+            }
+
+            if (ecology == null)
+            {
+                var found = GameObject.Find(PresentationCameraAnchors.Ecology);
+                ecology = found != null ? found.transform : null;
+            }
+
+            if (ecology != null)
+            {
+                camera.transform.SetPositionAndRotation(ecology.position, ecology.rotation);
+                return;
+            }
+
+            var position = DemoBiomeLayout.EcologyCameraPosition;
+            camera.transform.position = position;
+            camera.transform.rotation = Quaternion.LookRotation((Vector3.zero - position).normalized, Vector3.up);
         }
 
         void AttachPlantVisuals()

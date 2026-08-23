@@ -2,61 +2,71 @@ Shader "EvoLife/StylizedWater"
 {
     Properties
     {
-        _Color ("Color", Color) = (0.18, 0.45, 0.62, 0.72)
-        _WaveHeight ("Wave Height", Float) = 0.04
-        _WaveSpeed ("Wave Speed", Float) = 0.6
+        [MainColor] _Color("Deep Color", Color) = (0.04, 0.42, 0.64, 0.92)
+        _EdgeColor("Shore Color", Color) = (0.34, 0.82, 0.82, 0.78)
+        _WaveHeight("Ripple Height", Range(0, 0.08)) = 0.025
+        _WaveSpeed("Ripple Speed", Range(0, 2)) = 0.7
     }
-
     SubShader
     {
-        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
-        LOD 100
-        ZWrite Off
-        Blend SrcAlpha OneMinusSrcAlpha
-        Cull Off
-
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            #include "UnityCG.cginc"
+            Name "WaterForward"
+            Tags { "LightMode"="UniversalForward" }
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
+            Cull Off
 
-            fixed4 _Color;
-            float _WaveHeight;
-            float _WaveSpeed;
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            struct appdata
+            CBUFFER_START(UnityPerMaterial)
+                half4 _Color;
+                half4 _EdgeColor;
+                float _WaveHeight;
+                float _WaveSpeed;
+            CBUFFER_END
+
+            struct Attributes
             {
-                float4 vertex : POSITION;
+                float4 positionOS : POSITION;
             };
 
-            struct v2f
+            struct Varyings
             {
-                float4 vertex : SV_POSITION;
-                float wave : TEXCOORD0;
+                float4 positionCS : SV_POSITION;
+                half wave : TEXCOORD0;
+                half radial : TEXCOORD1;
             };
 
-            v2f vert(appdata v)
+            Varyings Vert(Attributes input)
             {
-                v2f o;
-                float4 local = v.vertex;
-                float wave = sin((_Time.y * _WaveSpeed) + local.x * 3.2 + local.z * 2.4);
-                local.y += wave * _WaveHeight;
-                o.vertex = UnityObjectToClipPos(local);
-                o.wave = wave * 0.5 + 0.5;
-                return o;
+                Varyings output;
+                float3 position = input.positionOS.xyz;
+                float wave = sin(_Time.y * _WaveSpeed + position.x * 5.1 + position.z * 3.7);
+                position.y += wave * _WaveHeight;
+                output.positionCS = TransformObjectToHClip(position);
+                output.wave = wave * 0.5h + 0.5h;
+                output.radial = saturate(length(position.xz) * 2.0h);
+                return output;
             }
 
-            fixed4 frag(v2f i) : SV_Target
+            half4 Frag(Varyings input) : SV_Target
             {
-                fixed4 color = _Color;
-                color.rgb += i.wave * 0.08;
+                half shore = smoothstep(0.64h, 1.0h, input.radial);
+                half4 color = lerp(_Color, _EdgeColor, shore);
+                color.rgb += lerp(0.015h, 0.085h, input.wave);
+                // A minimum blue-green floor prevents the old black-water failure even
+                // when a platform supplies an unexpectedly dark material property.
+                color.rgb = max(color.rgb, half3(0.035h, 0.20h, 0.27h));
                 return color;
             }
-            ENDCG
+            ENDHLSL
         }
     }
-
-    FallBack "Unlit/Color"
+    FallBack "EvoLife/StylizedColor"
 }

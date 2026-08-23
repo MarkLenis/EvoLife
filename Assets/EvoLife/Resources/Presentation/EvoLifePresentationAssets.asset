@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a51405b33fe7c604fb1aa87302279c1b, type: 3}
+  m_Name: EvoLifePresentationAssets
+  m_EditorClassIdentifier: EvoLife.Presentation::EvoLife.Presentation.PresentationAssetCatalog
+  herbivore: {fileID: 2446527751193448731, guid: 678414131a3e7f84d9ccd2c3c98eae38, type: 3}
+  predator: {fileID: 1152495728471697637, guid: 98939e14dc28c3f49aa737409d6e95c3, type: 3}
+  forestTrees:
+  - {fileID: 8927555511160491622, guid: d844c4cdca0b01746a26119f307d09cb, type: 3}
+  - {fileID: 2533615750650178906, guid: a4f09d892efd40d4f81382569adadaa4, type: 3}
+  - {fileID: 1634149639507425919, guid: fca0d4553ba3da047b851f78dd5743c2, type: 3}
+  forestUnderstory:
+  - {fileID: 2137875201988188856, guid: f3f066115ddd55744af742c7778e83b2, type: 3}
+  - {fileID: 2757031996367255845, guid: 941a07a83f6036341ba6191c3f345dfe, type: 3}
+  - {fileID: 6414474092501826746, guid: d84b4e945aef9ab44976259c452ffce1, type: 3}
+  wetlandPlants:
+  - {fileID: 6887655143770819818, guid: 44977c9336464b84b97f34d7b0689164, type: 3}
+  - {fileID: 5219423642479680045, guid: 2127bdc17479fe24a961c6d9ae506cf3, type: 3}
+  - {fileID: 8108704164058018519, guid: f005ae4ce73b21c4a9f8e393b2933d9a, type: 3}
+  rocks:
+  - {fileID: 3791961592896185791, guid: 9cd715027527bf64bb190015badbbcb8, type: 3}
+  - {fileID: 4524829180227444311, guid: 7350015e5d925e440bc2f58486c0a717, type: 3}
+  - {fileID: 4595043849833255509, guid: be4a5b6de66ef2b4aa3d12a16539f8ae, type: 3}
+  - {fileID: 2155658842922064936, guid: a931dfe4a78394a4ea6c505afce6e0e8, type: 3}
+  grasslandPlants:
+  - {fileID: 7454324366332287751, guid: 95e2c1f3c3e3af945b52855d19f149e5, type: 3}
+  - {fileID: 5015973251129392716, guid: d05b9c9bdb3d1d545a0477c2c5c659a7, type: 3}
+  - {fileID: 2137875201988188856, guid: f3f066115ddd55744af742c7778e83b2, type: 3}
