@@ -20,7 +20,7 @@ namespace EvoLife.AI
     /// </summary>
     public static class CreatureActionSchema
     {
-        public const int Version = 2;
+        public const int Version = 3;
         public const int ContinuousCount = 3;
         public const int DiscreteBranchCount = 1;
         public const int InteractionBranchSize = 6;
@@ -69,7 +69,7 @@ namespace EvoLife.AI
             var effort = 0f;
             if (source != null && source.Length >= ContinuousCount)
             {
-                forward = Mathf.Clamp(source[IndexForward], -1f, 1f);
+                forward = Mathf.Clamp01(source[IndexForward]);
                 turn = Mathf.Clamp(source[IndexTurn], -1f, 1f);
                 effort = Mathf.Clamp01(source[IndexSprintOrEffort]);
             }

@@ -63,6 +63,27 @@ namespace EvoLife.Environment
             return false;
         }
 
+        public bool CanTrigger(EnvironmentalEventKind kind)
+        {
+            var definition = config != null
+                ? config.Resolve(kind)
+                : EnvironmentalEventDefinition.Defaults(kind);
+            return definition != null
+                && (definition.DurationSeconds <= 0f || !HasActiveEvent(kind));
+        }
+
+        public EnvironmentalEventTriggerResult TryTrigger(EnvironmentalEventKind kind)
+        {
+            if (!CanTrigger(kind))
+            {
+                return EnvironmentalEventTriggerResult.AlreadyActive;
+            }
+
+            return Trigger(kind) != null
+                ? EnvironmentalEventTriggerResult.Started
+                : EnvironmentalEventTriggerResult.Unavailable;
+        }
+
         public void Bind(
             IEnvironmentEffectHost effectHost,
             IEnvironmentalVitalEffects vitalEffects,
@@ -135,12 +156,29 @@ namespace EvoLife.Environment
             return Trigger(definition);
         }
 
+        void IEnvironmentalEventCommands.Trigger(EnvironmentalEventKind kind)
+        {
+            Trigger(kind);
+        }
+
         public ActiveEnvironmentalEvent Trigger(EnvironmentalEventDefinition definition)
         {
             EnsureStarted();
             if (definition == null)
             {
                 return null;
+            }
+
+            if (definition.DurationSeconds > 0f)
+            {
+                for (var i = 0; i < active.Count; i++)
+                {
+                    var existing = active[i];
+                    if (existing != null && existing.IsActive && existing.Kind == definition.Kind)
+                    {
+                        return existing;
+                    }
+                }
             }
 
             var occurrence = new ActiveEnvironmentalEvent(nextEventId++, definition.Clone(), SimulationTimeSeconds);

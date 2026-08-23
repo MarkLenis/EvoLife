@@ -4,6 +4,7 @@ using UnityEngine;
 using EvoLife.Common;
 using EvoLife.Creatures;
 using EvoLife.Environment;
+using EvoLife.Genetics;
 using EvoLife.Simulation;
 
 namespace EvoLife.Tests
@@ -43,6 +44,25 @@ namespace EvoLife.Tests
                 });
 
                 Assert.AreEqual(13f, plant.AvailableAmount, 0.0001f);
+            }
+        }
+
+        [Test]
+        public void DurationEvent_CannotStackOrReapplyItsPulse()
+        {
+            using (var fixture = new EventFixture())
+            {
+                var vitals = new RecordingVitals(null);
+                fixture.Events.Bind(fixture.Resources, vitals, fixture.Population);
+
+                var first = fixture.Events.TryTrigger(EnvironmentalEventKind.Wildfire);
+                var callsAfterFirst = vitals.Calls;
+                var second = fixture.Events.TryTrigger(EnvironmentalEventKind.Wildfire);
+
+                Assert.AreEqual(EnvironmentalEventTriggerResult.Started, first);
+                Assert.AreEqual(EnvironmentalEventTriggerResult.AlreadyActive, second);
+                Assert.AreEqual(callsAfterFirst, vitals.Calls, "duplicate trigger must not apply another pulse");
+                Assert.AreEqual(1, fixture.Events.ActiveEvents.Count);
             }
         }
 
@@ -200,7 +220,8 @@ namespace EvoLife.Tests
                     PredatorRemoveCount = 1
                 });
                 Assert.AreEqual(0, tracker.PredatorCount);
-                Assert.AreEqual(1, tracker.Deaths);
+                Assert.AreEqual(0, tracker.Deaths);
+                Assert.AreEqual(1, tracker.Removed);
 
                 events.Trigger(new EnvironmentalEventDefinition
                 {
@@ -209,7 +230,8 @@ namespace EvoLife.Tests
                     PredatorSpawnCount = 2
                 });
                 Assert.AreEqual(2, tracker.PredatorCount);
-                Assert.AreEqual(3, tracker.Births);
+                Assert.AreEqual(1, tracker.Births);
+                Assert.AreEqual(2, tracker.Added);
             }
             finally
             {

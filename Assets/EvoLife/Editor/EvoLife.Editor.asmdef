@@ -1,0 +1,23 @@
+{
+  "name": "EvoLife.Editor",
+  "rootNamespace": "EvoLife.EditorTools",
+  "references": [
+    "EvoLife.Common",
+    "EvoLife.Environment",
+    "EvoLife.Presentation",
+    "EvoLife.Simulation",
+    "EvoLife.Training",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

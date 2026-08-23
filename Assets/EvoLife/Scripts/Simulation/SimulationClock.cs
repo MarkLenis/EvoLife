@@ -13,16 +13,60 @@ namespace EvoLife.Simulation
         [SerializeField] float timeScale = 1f;
         [SerializeField] bool isPaused;
 
+        [Tooltip("Playable scenes enable this so locomotion, animation and physics — which " +
+            "run on engine time, not tick deltas — speed up with the simulation. Headless " +
+            "training drives Time.timeScale itself and must leave this off.")]
+        [SerializeField] bool drivesUnityTimeScale;
+
         float simulationTimeSeconds;
 
         public float SimulationTimeSeconds => simulationTimeSeconds;
-        public float DeltaTimeSeconds => isPaused ? 0f : Time.deltaTime * timeScale;
+
+        public float DeltaTimeSeconds
+        {
+            get
+            {
+                if (isPaused)
+                {
+                    return 0f;
+                }
+
+                // When this clock owns Time.timeScale the engine delta already carries the
+                // scale; reading the unscaled delta keeps tick systems in step with
+                // locomotion instead of advancing at the square of the requested speed.
+                var engineDelta = drivesUnityTimeScale ? Time.unscaledDeltaTime : Time.deltaTime;
+                return engineDelta * timeScale;
+            }
+        }
+
         public float TimeScale => timeScale;
         public bool IsPaused => isPaused;
 
-        public void SetPaused(bool paused) => isPaused = paused;
+        /// <summary>
+        /// When set, this clock is the single owner of <c>Time.timeScale</c>. Callers still
+        /// go through <see cref="ISimulationClockControl"/>; no other system may write it.
+        /// </summary>
+        public bool DrivesUnityTimeScale
+        {
+            get => drivesUnityTimeScale;
+            set
+            {
+                drivesUnityTimeScale = value;
+                ApplyUnityTimeScale();
+            }
+        }
 
-        public void SetTimeScale(float scale) => timeScale = Mathf.Max(0f, scale);
+        public void SetPaused(bool paused)
+        {
+            isPaused = paused;
+            ApplyUnityTimeScale();
+        }
+
+        public void SetTimeScale(float scale)
+        {
+            timeScale = Mathf.Max(0f, scale);
+            ApplyUnityTimeScale();
+        }
 
         /// <summary>
         /// Advances simulation time without waiting for <c>Update</c>. Used by
@@ -38,6 +82,16 @@ namespace EvoLife.Simulation
             simulationTimeSeconds += deltaTimeSeconds * Mathf.Max(0f, timeScale);
         }
 
+        void OnEnable() => ApplyUnityTimeScale();
+
+        void OnDisable()
+        {
+            if (drivesUnityTimeScale)
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
         void Update()
         {
             var dt = DeltaTimeSeconds;
@@ -45,6 +99,16 @@ namespace EvoLife.Simulation
             {
                 simulationTimeSeconds += dt;
             }
+        }
+
+        void ApplyUnityTimeScale()
+        {
+            if (!drivesUnityTimeScale)
+            {
+                return;
+            }
+
+            Time.timeScale = isPaused ? 0f : timeScale;
         }
     }
 }

@@ -2,8 +2,8 @@
 
 Unity Editor is not available in typical cloud agent environments. After pulling architecture changes, verify locally:
 
-1. Open the project with **Unity 2022.3 LTS** matching `ProjectSettings/ProjectVersion.txt` (or allow Unity to upgrade the patch and commit the new version if the team agrees).
-2. Package Manager resolves `com.unity.ml-agents` **2.0.1** and Test Framework without errors.
+1. Open the project with **Unity 6000.5.8f1** matching `ProjectSettings/ProjectVersion.txt` (or allow Unity to upgrade the patch and commit the new version if the team agrees).
+2. Package Manager resolves `com.unity.ml-agents` **4.0.3** and Test Framework without errors.
 3. Console has **no compile errors** across `EvoLife.*` assemblies (check for asmdef reference issues).
 4. Open **Test Runner → EditMode** and run all `EvoLife.Tests.EditMode` tests, including:
    - `CreatureBiologyTests` (modifier isolation)

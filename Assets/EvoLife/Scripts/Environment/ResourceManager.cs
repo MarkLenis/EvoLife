@@ -18,8 +18,11 @@ namespace EvoLife.Environment
         [SerializeField] bool placeOnStart = true;
         [SerializeField] GameObject plantPrefab;
         [SerializeField] GameObject waterPrefab;
+        [SerializeField] int waterPlacementSeed = 42;
 
         readonly BiomeMap biomeMap = new BiomeMap();
+        readonly List<FoodPatchSpec> foodPatches = new List<FoodPatchSpec>();
+        readonly List<Vector3> authoredWater = new List<Vector3>();
         readonly EnvironmentModifierStack modifiers = new EnvironmentModifierStack();
         readonly List<PlantResource> plants = new List<PlantResource>();
         readonly List<WaterSource> waters = new List<WaterSource>();
@@ -36,7 +39,14 @@ namespace EvoLife.Environment
         public IReadOnlyList<PlantResource> Plants => plants;
         public IReadOnlyList<WaterSource> Waters => waters;
         public bool HasPlaced => placed;
+        public bool HasAuthoredFoodPatches => foodPatches.Count > 0;
+        public bool HasAuthoredWater => authoredWater.Count > 0;
         public int PlaceResourcesCallCount { get; private set; }
+        public int WaterPlacementSeed
+        {
+            get => waterPlacementSeed;
+            set => waterPlacementSeed = value;
+        }
 
         public bool PlaceOnStart
         {
@@ -77,7 +87,10 @@ namespace EvoLife.Environment
             ResourceRegistry resourceRegistry,
             PlantSpawnSettings settings,
             IEnumerable<BiomeZone> biomeZones = null,
-            int waterCount = 0)
+            int waterCount = 0,
+            IEnumerable<Vector3> waterSites = null,
+            IEnumerable<FoodPatchSpec> patches = null,
+            int waterSeed = 42)
         {
             registry = resourceRegistry;
             if (settings != null)
@@ -86,20 +99,15 @@ namespace EvoLife.Environment
             }
 
             waterSourceCount = Mathf.Max(0, waterCount);
-            biomeMap.ReplaceZones(biomeZones);
+            waterPlacementSeed = waterSeed;
+            ReplaceAuthoredWater(waterSites);
+            ReplaceFoodPatches(patches);
+            var zoneList = CopyZones(biomeZones);
+            biomeMap.ReplaceZones(zoneList);
             if (zones != null)
             {
                 zones.Clear();
-                if (biomeZones != null)
-                {
-                    foreach (var zone in biomeZones)
-                    {
-                        if (zone != null)
-                        {
-                            zones.Add(zone);
-                        }
-                    }
-                }
+                zones.AddRange(zoneList);
             }
 
             biomeMap.ConfigureDefaults(
@@ -107,6 +115,7 @@ namespace EvoLife.Environment
                 BiomeMap.DefaultRegenFor(BiomeKind.Grassland),
                 BiomeMap.DefaultTemperatureFor(BiomeKind.Grassland),
                 SpawnSettings.DefaultDensity);
+            WorldBoundsState.Configure(Vector3.zero, SpawnSettings.WorldRadius);
             modifiersDirty = true;
             InvalidateCensus();
         }
@@ -157,10 +166,12 @@ namespace EvoLife.Environment
             ClearSpawned();
 
             var settings = SpawnSettings;
-            var rng = new System.Random(settings.Seed);
+            WorldBoundsState.Configure(transform.position, settings.WorldRadius);
+            var plantRng = new System.Random(settings.Seed);
+            var waterRng = new System.Random(waterPlacementSeed);
             var origin = transform.position;
-            PlacePlants(origin, settings, rng);
-            PlaceWater(origin, settings, rng);
+            PlacePlants(origin, settings, plantRng);
+            PlaceWater(origin, settings, waterRng);
             placed = true;
             modifiersDirty = true;
             RefreshModifiers();
@@ -294,12 +305,37 @@ namespace EvoLife.Environment
             return new EnvironmentStateSnapshot(dayNight, CaptureCensus(), activeEvents, TemperatureNormalized);
         }
 
+        public void ScaleAuthoredAbundance(float abundance)
+        {
+            var settings = SpawnSettings;
+            var scale = Mathf.Max(0f, abundance);
+            settings.DefaultCapacity = ExperimentBaselineCapacity(scale);
+            settings.DefaultRemaining = settings.DefaultCapacity * Mathf.Min(scale, 1f);
+            if (scale > 1f)
+            {
+                settings.DefaultRemaining = settings.DefaultCapacity;
+            }
+        }
+
+        static float ExperimentBaselineCapacity(float abundance)
+        {
+            const float baseline = 20f;
+            return abundance > 1f ? baseline * abundance : baseline;
+        }
+
         void PlacePlants(Vector3 origin, PlantSpawnSettings settings, System.Random rng)
         {
+            var placedPositions = new List<Vector3>(plants.Count + 32);
+            if (foodPatches.Count > 0)
+            {
+                PlacePlantPatches(settings, rng, placedPositions);
+                return;
+            }
+
             if (biomeMap.Zones.Count == 0)
             {
                 var count = Mathf.RoundToInt(settings.DefaultDensity * settings.WorldArea);
-                PlacePlantBatch(origin, settings.WorldRadius, count, settings, rng, null);
+                PlacePlantBatch(origin, settings.WorldRadius, count, settings, rng, null, null, placedPositions);
                 return;
             }
 
@@ -312,7 +348,52 @@ namespace EvoLife.Environment
                 }
 
                 var count = Mathf.RoundToInt(zone.PlantSpawnDensity * zone.Area);
-                PlacePlantBatch(zone.Center, zone.Radius, count, settings, rng, zone);
+                PlacePlantBatch(
+                    zone.Center,
+                    zone.Radius,
+                    count,
+                    settings,
+                    rng,
+                    zone,
+                    position => biomeMap.ResolveZone(position) == zone,
+                    placedPositions);
+            }
+
+            var leftover = Mathf.RoundToInt(biomeMap.DefaultPlantSpawnDensity * settings.WorldArea);
+            PlacePlantBatch(
+                origin,
+                settings.WorldRadius,
+                leftover,
+                settings,
+                rng,
+                null,
+                position => biomeMap.ResolveZone(position) == null,
+                placedPositions);
+        }
+
+        void PlacePlantPatches(
+            PlantSpawnSettings settings,
+            System.Random rng,
+            List<Vector3> placedPositions)
+        {
+            var inner = Mathf.Max(0f, settings.WorldRadius - EcosystemWorldLayout.EcologicalRimWidth);
+            for (var i = 0; i < foodPatches.Count; i++)
+            {
+                var patch = foodPatches[i];
+                if (patch == null || patch.Count <= 0)
+                {
+                    continue;
+                }
+
+                PlacePlantBatch(
+                    patch.Center,
+                    patch.Radius,
+                    patch.Count,
+                    settings,
+                    rng,
+                    null,
+                    position => InsideRadius(Vector3.zero, position, inner),
+                    placedPositions);
             }
         }
 
@@ -322,20 +403,13 @@ namespace EvoLife.Environment
             int count,
             PlantSpawnSettings settings,
             System.Random rng,
-            BiomeZone zone)
+            BiomeZone zone,
+            Func<Vector3, bool> accept,
+            List<Vector3> placedPositions)
         {
-            var placedPositions = new List<Vector3>(plants.Count + Mathf.Max(0, count));
-            for (var i = 0; i < plants.Count; i++)
-            {
-                if (plants[i] != null)
-                {
-                    placedPositions.Add(plants[i].Position);
-                }
-            }
-
             for (var n = 0; n < count; n++)
             {
-                if (!TrySamplePosition(center, radius, settings, rng, placedPositions, out var position))
+                if (!TrySamplePosition(center, radius, settings, rng, placedPositions, accept, out var position))
                 {
                     continue;
                 }
@@ -362,6 +436,7 @@ namespace EvoLife.Environment
                 go.transform.position = position;
             }
 
+            SimulationLayers.Apply(go, SimulationLayers.ResourceNode);
             spawned.Add(go);
             var plant = go.GetComponent<PlantResource>() ?? go.AddComponent<PlantResource>();
             var remaining = Mathf.Min(settings.DefaultRemaining, settings.DefaultCapacity);
@@ -378,33 +453,53 @@ namespace EvoLife.Environment
 
         void PlaceWater(Vector3 origin, PlantSpawnSettings settings, System.Random rng)
         {
+            if (authoredWater.Count > 0)
+            {
+                for (var i = 0; i < authoredWater.Count; i++)
+                {
+                    CreateWater(authoredWater[i]);
+                }
+
+                return;
+            }
+
             for (var i = 0; i < waterSourceCount; i++)
             {
                 Vector3 position;
                 var wetland = FindFirstBiome(BiomeKind.Wetland);
                 if (wetland != null)
                 {
-                    TrySamplePosition(wetland.Center, wetland.Radius, settings, rng, null, out position);
+                    TrySamplePosition(wetland.Center, wetland.Radius, settings, rng, null, null, out position);
                 }
-                else if (!TrySamplePosition(origin, settings.WorldRadius, settings, rng, null, out position))
+                else if (!TrySamplePosition(origin, settings.WorldRadius, settings, rng, null, null, out position))
                 {
                     position = origin;
                 }
 
-                var go = waterPrefab != null
-                    ? Instantiate(waterPrefab, position, Quaternion.identity, transform)
-                    : new GameObject("Water");
-                if (waterPrefab == null)
-                {
-                    go.transform.SetParent(transform, false);
-                    go.transform.position = position;
-                }
-
-                spawned.Add(go);
-                var water = go.GetComponent<WaterSource>() ?? go.AddComponent<WaterSource>();
-                water.Configure(true, 100f, 100f, 10f, 0f, registry);
-                waters.Add(water);
+                CreateWater(position);
             }
+        }
+
+        void CreateWater(Vector3 position)
+        {
+            var go = waterPrefab != null
+                ? Instantiate(waterPrefab, position, Quaternion.identity, transform)
+                : new GameObject("Water");
+            if (waterPrefab == null)
+            {
+                go.transform.SetParent(transform, false);
+                go.transform.position = position;
+            }
+            else
+            {
+                go.transform.position = position;
+            }
+
+            SimulationLayers.Apply(go, SimulationLayers.ResourceNode);
+            spawned.Add(go);
+            var water = go.GetComponent<WaterSource>() ?? go.AddComponent<WaterSource>();
+            water.Configure(true, 100f, 100f, 10f, 0f, registry);
+            waters.Add(water);
         }
 
         BiomeZone FindFirstBiome(BiomeKind kind)
@@ -426,10 +521,17 @@ namespace EvoLife.Environment
             PlantSpawnSettings settings,
             System.Random rng,
             List<Vector3> existing,
+            Func<Vector3, bool> accept,
             out Vector3 position)
         {
             var minSepSqr = settings.MinSeparation * settings.MinSeparation;
-            for (var attempt = 0; attempt < settings.MaxPlacementAttempts; attempt++)
+            var attempts = Mathf.Max(settings.MaxPlacementAttempts, 8);
+            if (accept != null)
+            {
+                attempts *= 4;
+            }
+
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
                 var angle = rng.NextDouble() * Math.PI * 2.0;
                 var distance = radius <= 0f ? 0f : Math.Sqrt(rng.NextDouble()) * radius;
@@ -437,6 +539,11 @@ namespace EvoLife.Environment
                     (float)(Math.Cos(angle) * distance),
                     0f,
                     (float)(Math.Sin(angle) * distance));
+
+                if (accept != null && !accept(candidate))
+                {
+                    continue;
+                }
 
                 if (existing != null && minSepSqr > 0f)
                 {
@@ -464,6 +571,68 @@ namespace EvoLife.Environment
 
             position = center;
             return false;
+        }
+
+        static List<BiomeZone> CopyZones(IEnumerable<BiomeZone> biomeZones)
+        {
+            var list = new List<BiomeZone>();
+            if (biomeZones == null)
+            {
+                return list;
+            }
+
+            foreach (var zone in biomeZones)
+            {
+                if (zone != null)
+                {
+                    list.Add(zone);
+                }
+            }
+
+            return list;
+        }
+
+        void ReplaceAuthoredWater(IEnumerable<Vector3> waterSites)
+        {
+            authoredWater.Clear();
+            if (waterSites == null)
+            {
+                return;
+            }
+
+            foreach (var site in waterSites)
+            {
+                authoredWater.Add(site);
+            }
+        }
+
+        void ReplaceFoodPatches(IEnumerable<FoodPatchSpec> patches)
+        {
+            foodPatches.Clear();
+            if (patches == null)
+            {
+                return;
+            }
+
+            foreach (var patch in patches)
+            {
+                if (patch != null && patch.Count > 0)
+                {
+                    foodPatches.Add(patch);
+                }
+            }
+        }
+
+        static bool InsideRadius(Vector3 origin, Vector3 position, float radius)
+        {
+            if (radius <= 0f)
+            {
+                return true;
+            }
+
+            var delta = position - origin;
+            delta.y = 0f;
+            return delta.sqrMagnitude <= radius * radius;
         }
 
         void RefreshModifiers()

@@ -85,6 +85,25 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void WriteObservations_UsesGenomeInitializedAfterSourceCreation()
+        {
+            Genome current = null;
+            var source = new CompositeObservationSource(
+                new StubVitalState(),
+                genomeProvider: () => current);
+            current = Genome.CreateDefault();
+            var expected = GeneticObservationProvider.GetObservationVector(current);
+            var buffer = new float[CreatureObservationSchema.Size];
+
+            source.WriteObservations(buffer);
+
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.AreEqual(expected[i], buffer[CreatureObservationSchema.IndexGenetics + i], 0.0001f);
+            }
+        }
+
+        [Test]
         public void WriteObservations_NullOptionalSensors_WriteZeros()
         {
             var buffer = new float[CreatureObservationSchema.Size];
@@ -232,6 +251,12 @@ namespace EvoLife.Tests
             AssertUnitRange(
                 buffer,
                 CreatureObservationSchema.IndexHerbivore + CreatureObservationSchema.OffsetDistance,
+                CreatureObservationSchema.IndexHerbivore + CreatureObservationSchema.OffsetPresent);
+            AssertSignedDirection(buffer[CreatureObservationSchema.IndexPredator]);
+            AssertSignedDirection(buffer[CreatureObservationSchema.IndexPredator + 1]);
+            AssertUnitRange(
+                buffer,
+                CreatureObservationSchema.IndexPredator + CreatureObservationSchema.OffsetDistance,
                 CreatureObservationSchema.IndexPredator + CreatureObservationSchema.OffsetPresent);
         }
 

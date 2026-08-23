@@ -29,6 +29,21 @@ namespace EvoLife.UI
 
         public void SetExperimentModelId(string modelId) => experimentModelId = modelId;
 
+        public bool SelectTransform(Transform target)
+        {
+            if (target == null)
+            {
+                SelectedTransform = null;
+                state.Clear();
+                return false;
+            }
+            var identity = target.GetComponent<ICreatureIdentity>();
+            if (identity == null) return false;
+            SelectedTransform = target;
+            state.Select(target.gameObject, BuildSnapshot(target.gameObject, identity));
+            return true;
+        }
+
         void Awake()
         {
             if (raycastCamera == null)
@@ -140,6 +155,8 @@ namespace EvoLife.UI
                 Episode = root != null ? root.GetComponent<IEpisodeMetrics>() : null,
                 Activity = root != null ? root.GetComponent<IReadOnlyCreatureActivity>() : null,
                 AiDebug = root != null ? root.GetComponent<IReadOnlyCreatureAiDebug>() : null,
+                Intent = root != null ? root.GetComponent<IReadOnlyAnimalIntent>() : null,
+                Threat = root != null ? root.GetComponent<IReadOnlyThreatResponse>() : null,
                 LivingOffspringCount = offspring,
                 ExperimentModelId = experimentModelId
             };

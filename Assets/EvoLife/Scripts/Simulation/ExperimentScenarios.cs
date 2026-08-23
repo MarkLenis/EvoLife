@@ -71,11 +71,16 @@ namespace EvoLife.Simulation
             }
 
             var id = scenarioId.Trim().ToLowerInvariant();
+            if (!IsKnown(id))
+            {
+                return false;
+            }
+
             var config = (baseline ?? ExperimentConfiguration.CreateDefault()).Clone();
             config.ScenarioId = id;
             ApplyOverrides(config, id);
             configuration = config;
-            return IsKnown(id);
+            return true;
         }
 
         static void ApplyOverrides(ExperimentConfiguration config, string scenarioId)

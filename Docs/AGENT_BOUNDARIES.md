@@ -15,7 +15,7 @@ This guide prevents duplicate systems when multiple human or coding agents work 
 | Apply phenotype to speed/metabolism/senses | **Creatures** | `CreatureCapabilityMotor` | Genetics (Genetics only *produces* phenotype) |
 | Genome data, crossover, mutation | **Genetics** | `Genome`, `IGeneticOperators` | Creatures, AI, Simulation (Simulation may *call* operators when spawning or reproducing) |
 | Phenotype decode | **Genetics** | `IGenomeDecoder`, `Phenotype`, `CreatureGenome` | Creatures, AI |
-| Plants, water, resource regen / query, biomes, day/night | **Environment** | `IResourceNode`, `PlantResource`, `WaterSource`, `ResourceRegistry`, `ResourceManager`, `BiomeMap`, `DayNightManager` | Creatures, AI |
+| Plants, water, resource regen / query, biomes, day/night, canonical world layout | **Environment** | `IResourceNode`, `PlantResource`, `WaterSource`, `ResourceRegistry`, `ResourceManager`, `BiomeMap`, `EcosystemWorldLayout`, `WorldBoundsState`, `DayNightManager` | Creatures, AI |
 | Ecological event orchestration | **Environment** | `EnvironmentalEventManager`, `EnvironmentalEventConfig` | Creatures (use vitals APIs via Simulation port), AI |
 | Event damage / spawn / remove | **Simulation** | `EnvironmentalCreatureBridge` | Environment must not reference Creatures |
 | Simulation time, pause, time scale | **Simulation** | `SimulationClock` | Anywhere else |

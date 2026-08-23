@@ -19,13 +19,21 @@ namespace EvoLife.Creatures
         bool isAlive = true;
         DeathCause? cause;
 
-        public CreatureBiology(MetabolicRates rates, MetabolicModifiers initialModifiers = null, float startingAge = 0f)
+        public CreatureBiology(
+            MetabolicRates rates,
+            MetabolicModifiers initialModifiers = null,
+            float startingAge = 0f,
+            float startingHunger = 0f,
+            float startingThirst = 0f,
+            float startingEnergyRatio = 1f)
         {
             baseRates = rates ?? throw new ArgumentNullException(nameof(rates));
             modifiers = (initialModifiers ?? MetabolicModifiers.CreateIdentity()).Clone();
 
             health = EffectiveMaxHealth;
-            energy = EffectiveMaxEnergy;
+            hunger = Clamp(startingHunger, 0f, baseRates.HungerCapacity);
+            thirst = Clamp(startingThirst, 0f, baseRates.ThirstCapacity);
+            energy = EffectiveMaxEnergy * Clamp(startingEnergyRatio, 0f, 1f);
             age = Math.Max(0f, startingAge);
         }
 
@@ -112,6 +120,14 @@ namespace EvoLife.Creatures
             var previous = Snapshot;
             energy = Clamp(energy + amount, 0f, EffectiveMaxEnergy);
             PublishStateChangeIfNeeded(previous, "GainEnergy");
+        }
+
+        public void SetEnergyRatio(float ratio)
+        {
+            if (!isAlive) return;
+            var previous = Snapshot;
+            energy = EffectiveMaxEnergy * Clamp(ratio, 0f, 1f);
+            PublishStateChangeIfNeeded(previous, "SetEnergyRatio");
         }
 
         public void TakeDamage(float amount, DeathCause deathCause = DeathCause.Environmental)

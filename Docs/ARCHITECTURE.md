@@ -12,8 +12,8 @@ Experiments and training curriculum: [EXPERIMENTS.md](EXPERIMENTS.md), [TRAINING
 
 The repository previously contained only a README (no Unity project). The scaffold targets:
 
-- **Unity 2022.3 LTS** (`ProjectSettings/ProjectVersion.txt`)
-- **ML-Agents** `com.unity.ml-agents` **2.0.1** (`Packages/manifest.json`)
+- **Unity 6000.5.8f1** (`ProjectSettings/ProjectVersion.txt`)
+- **ML-Agents** `com.unity.ml-agents` **4.0.3** (`Packages/manifest.json`)
 
 If the team standardizes on a different 2022.3 patch or Unity 6 later, update `ProjectVersion.txt` and re-validate ML-Agents compatibility.
 

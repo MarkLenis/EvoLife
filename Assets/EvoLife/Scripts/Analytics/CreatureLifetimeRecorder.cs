@@ -32,6 +32,7 @@ namespace EvoLife.Analytics
             {
                 lifecycleHub.Spawned += OnSpawned;
                 lifecycleHub.Died += OnDied;
+                lifecycleHub.Removed += OnRemoved;
             }
         }
 
@@ -41,6 +42,7 @@ namespace EvoLife.Analytics
             {
                 lifecycleHub.Spawned -= OnSpawned;
                 lifecycleHub.Died -= OnDied;
+                lifecycleHub.Removed -= OnRemoved;
             }
         }
 
@@ -50,6 +52,7 @@ namespace EvoLife.Analytics
             {
                 lifecycleHub.Spawned -= OnSpawned;
                 lifecycleHub.Died -= OnDied;
+                lifecycleHub.Removed -= OnRemoved;
             }
 
             lifecycleHub = hub;
@@ -58,6 +61,7 @@ namespace EvoLife.Analytics
             {
                 lifecycleHub.Spawned += OnSpawned;
                 lifecycleHub.Died += OnDied;
+                lifecycleHub.Removed += OnRemoved;
             }
         }
 
@@ -124,6 +128,13 @@ namespace EvoLife.Analytics
             var record = CreatureLifetimeFactory.Create(view, notice, birthTime, Now(), offspring);
             completed.Add(record);
             live.Remove(id);
+            RebuildLiveViews();
+        }
+
+        void OnRemoved(IAnalyticsCreatureView view)
+        {
+            if (view?.Identity == null) return;
+            live.Remove(view.Identity.Id.Value);
             RebuildLiveViews();
         }
 

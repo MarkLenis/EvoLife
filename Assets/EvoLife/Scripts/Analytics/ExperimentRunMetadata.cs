@@ -34,8 +34,11 @@ namespace EvoLife.Analytics
         public float MaxSimulationTimeSeconds;
         public bool StopOnEcosystemExtinction;
         public int FounderGenomeSeed;
+        public int FounderPositionSeed;
         public int ReproductionSeed;
         public int ResourceSpawnSeed;
+        public int PlantPlacementSeed;
+        public int WaterPlacementSeed;
         public int EventScheduleSeed;
         public int ScriptedWanderSeed;
         public string StopReason;
@@ -103,8 +106,11 @@ namespace EvoLife.Analytics
                 MaxSimulationTimeSeconds = configuration.Stopping.MaxSimulationTimeSeconds,
                 StopOnEcosystemExtinction = configuration.Stopping.StopOnEcosystemExtinction,
                 FounderGenomeSeed = seeds.FounderGenomes,
+                FounderPositionSeed = seeds.FounderPositions,
                 ReproductionSeed = seeds.Reproduction,
                 ResourceSpawnSeed = seeds.ResourceSpawn,
+                PlantPlacementSeed = seeds.PlantPlacement,
+                WaterPlacementSeed = seeds.WaterPlacement,
                 EventScheduleSeed = seeds.EventSchedule,
                 ScriptedWanderSeed = seeds.ScriptedWander,
                 StartedAtUnix = startedAtUnix
@@ -134,8 +140,11 @@ namespace EvoLife.Analytics
                 ["max_simulation_time_seconds"] = MaxSimulationTimeSeconds,
                 ["stop_on_ecosystem_extinction"] = StopOnEcosystemExtinction,
                 ["seed_founder_genomes"] = FounderGenomeSeed,
+                ["seed_founder_positions"] = FounderPositionSeed,
                 ["seed_reproduction"] = ReproductionSeed,
                 ["seed_resource_spawn"] = ResourceSpawnSeed,
+                ["seed_plant_placement"] = PlantPlacementSeed,
+                ["seed_water_placement"] = WaterPlacementSeed,
                 ["seed_event_schedule"] = EventScheduleSeed,
                 ["seed_scripted_wander"] = ScriptedWanderSeed
             };

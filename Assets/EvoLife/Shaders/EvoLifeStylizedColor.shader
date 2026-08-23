@@ -1,56 +1,25 @@
 Shader "EvoLife/StylizedColor"
 {
-    Properties
-    {
-        _Color ("Color", Color) = (1, 1, 1, 1)
-    }
-
+    Properties { _Color ("Color", Color) = (1,1,1,1) }
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
-        LOD 100
-
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
+            Name "ForwardLit" Tags { "LightMode"="UniversalForward" } Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
             #pragma multi_compile_instancing
-            #include "UnityCG.cginc"
-
-            UNITY_INSTANCING_BUFFER_START(Props)
-                UNITY_DEFINE_INSTANCED_PROP(fixed4, _Color)
-            UNITY_INSTANCING_BUFFER_END(Props)
-
-            struct appdata
-            {
-                float4 vertex : POSITION;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            struct v2f
-            {
-                float4 vertex : SV_POSITION;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            v2f vert(appdata v)
-            {
-                v2f o;
-                UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_TRANSFER_INSTANCE_ID(v, o);
-                o.vertex = UnityObjectToClipPos(v.vertex);
-                return o;
-            }
-
-            fixed4 frag(v2f i) : SV_Target
-            {
-                UNITY_SETUP_INSTANCE_ID(i);
-                return UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
-            }
-            ENDCG
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings { float4 positionCS:SV_POSITION; float3 normalWS:TEXCOORD0; float4 shadowCoord:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            UNITY_INSTANCING_BUFFER_START(Props) UNITY_DEFINE_INSTANCED_PROP(float4, _Color) UNITY_INSTANCING_BUFFER_END(Props)
+            Varyings Vert(Attributes input) { Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_TRANSFER_INSTANCE_ID(input,o); VertexPositionInputs p=GetVertexPositionInputs(input.positionOS.xyz); o.positionCS=p.positionCS; o.normalWS=TransformObjectToWorldNormal(input.normalOS); o.shadowCoord=GetShadowCoord(p); return o; }
+            half4 Frag(Varyings input):SV_Target { UNITY_SETUP_INSTANCE_ID(input); half4 c=UNITY_ACCESS_INSTANCED_PROP(Props,_Color); Light l=GetMainLight(input.shadowCoord); half diffuse=saturate(dot(normalize(input.normalWS),l.direction)); return half4(c.rgb*(0.58h+diffuse*0.42h*l.color*l.shadowAttenuation),c.a); }
+            ENDHLSL
         }
     }
-
-    FallBack "Unlit/Color"
+    FallBack "Universal Render Pipeline/Lit"
 }

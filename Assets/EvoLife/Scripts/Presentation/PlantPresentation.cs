@@ -13,7 +13,7 @@ namespace EvoLife.Presentation
         [SerializeField] Renderer foliageRenderer;
 
         PlantResource plant;
-        readonly MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
+        MaterialPropertyBlock propertyBlock;
         static readonly int ColorId = Shader.PropertyToID("_Color");
         bool visualsReady;
 
@@ -90,9 +90,20 @@ namespace EvoLife.Presentation
             }
 
             var color = Color.Lerp(PresentationPalette.PlantDepleted, PresentationPalette.PlantHealthy, fill);
-            foliageRenderer.GetPropertyBlock(propertyBlock);
-            propertyBlock.SetColor(ColorId, color);
-            foliageRenderer.SetPropertyBlock(propertyBlock);
+            var block = PropertyBlock();
+            foliageRenderer.GetPropertyBlock(block);
+            block.SetColor(ColorId, color);
+            foliageRenderer.SetPropertyBlock(block);
+        }
+
+        MaterialPropertyBlock PropertyBlock()
+        {
+            if (propertyBlock == null)
+            {
+                propertyBlock = new MaterialPropertyBlock();
+            }
+
+            return propertyBlock;
         }
     }
 }

@@ -258,8 +258,58 @@ namespace EvoLife.Tests
         [Test]
         public void TriggerableKinds_CoverConfiguredEvents()
         {
-            Assert.AreEqual(7, EventPanelPresenter.TriggerableKinds.Length);
+            Assert.AreEqual(5, EventPanelPresenter.TriggerableKinds.Length);
             Assert.AreEqual("heat_wave", EventPanelPresenter.FormatKind(EnvironmentalEventKind.HeatWave));
+        }
+    }
+
+    public sealed class EcosystemHudPresenterTests
+    {
+        [Test]
+        public void Build_ListsEverySpeciesAndOverallPopulation()
+        {
+            var population = new StubPopulation
+            {
+                HerbivoreCount = 2,
+                PredatorCount = 1,
+                TotalAlive = 3,
+                Births = 5,
+                Deaths = 2
+            };
+            var views = new IAnalyticsCreatureView[]
+            {
+                new StubAnalyticsView { Identity = new StubIdentity { SpeciesId = "deer", Role = CreatureRole.Herbivore } },
+                new StubAnalyticsView { Identity = new StubIdentity { SpeciesId = "deer", Role = CreatureRole.Herbivore } },
+                new StubAnalyticsView { Identity = new StubIdentity { SpeciesId = "wolf", Role = CreatureRole.Predator } }
+            };
+
+            var model = EcosystemHudPresenter.Build(population, null, views, null, 0f);
+
+            StringAssert.Contains("3 ALIVE", model.PopulationTitle);
+            StringAssert.Contains("deer (prey): 2", model.SpeciesBreakdown);
+            StringAssert.Contains("wolf (predator): 1", model.SpeciesBreakdown);
+            StringAssert.Contains("Births 5", model.SpeciesBreakdown);
+            StringAssert.Contains("Deaths 2", model.SpeciesBreakdown);
+        }
+
+        [Test]
+        public void Build_ExposesSeasonProgressAndEcologicalEffects()
+        {
+            var seasons = new StubSeason
+            {
+                Season = SeasonKind.Autumn,
+                NormalizedSeason = 0.375f,
+                ForageMultiplier = 0.72f,
+                TemperatureNormalized = 0.45f
+            };
+
+            var model = EcosystemHudPresenter.Build(null, seasons, null, null, 0f);
+
+            StringAssert.Contains("Autumn", model.SeasonLabel);
+            StringAssert.Contains("38%", model.SeasonLabel);
+            StringAssert.Contains("Forage 0.72x", model.SeasonDetails);
+            StringAssert.Contains("Temperature 45%", model.SeasonDetails);
+            Assert.AreEqual(0.375f, model.NormalizedSeason, 0.0001f);
         }
     }
 
@@ -271,6 +321,14 @@ namespace EvoLife.Tests
             CollectionAssert.AreEqual(
                 new[] { 1f, 2f, 5f, 10f },
                 SimulationSpeedPresets.Values);
+        }
+
+        [Test]
+        public void PlayableCycle_IsOneTwoFour()
+        {
+            CollectionAssert.AreEqual(
+                new[] { 1f, 2f, 4f },
+                SimulationSpeedPresets.PlayableCycle);
         }
 
         [Test]
@@ -421,9 +479,335 @@ namespace EvoLife.Tests
         }
     }
 
+    public sealed class WorldClockPresenterTests
+    {
+        [Test]
+        public void Build_NoDayNight_ReportsUnknownDayButKeepsSpeed()
+        {
+            var model = WorldClockPresenter.Build(null, new StubClock { TimeScale = 4f });
+            Assert.IsFalse(model.HasDayNight);
+            Assert.AreEqual(WorldClockPresenter.UnknownDay, model.DayLabel);
+            Assert.AreEqual("4x", model.SpeedLabel);
+        }
+
+        [Test]
+        public void Build_ReadsDayNumberPhaseAndClockFace()
+        {
+            var dayNight = new StubDayNightState
+            {
+                DayNumber = 4,
+                NormalizedTimeOfDay = 0.75f,
+                IsNight = true
+            };
+            var model = WorldClockPresenter.Build(dayNight, new StubClock { TimeScale = 2f });
+            Assert.AreEqual(4, model.DayNumber);
+            Assert.AreEqual("Day 4", model.DayLabel);
+            Assert.AreEqual("Night", model.PhaseLabel);
+            Assert.AreEqual("00:00", model.TimeOfDayLabel);
+            Assert.AreEqual("2x", model.SpeedLabel);
+        }
+
+        [Test]
+        public void Build_PausedClock_ReportsPausedRatherThanScale()
+        {
+            var model = WorldClockPresenter.Build(
+                new StubDayNightState(),
+                new StubClock { TimeScale = 2f, IsPaused = true });
+            Assert.IsTrue(model.IsPaused);
+            Assert.AreEqual("Paused", model.SpeedLabel);
+            Assert.AreEqual(2f, model.TimeScale);
+        }
+
+        [Test]
+        public void FormatTimeOfDay_PutsSunriseAtSixAndNoonAtTwelve()
+        {
+            Assert.AreEqual("06:00", WorldClockPresenter.FormatTimeOfDay(0f), "cycle start is sunrise");
+            Assert.AreEqual("12:00", WorldClockPresenter.FormatTimeOfDay(0.25f), "the lighting curve peaks at solar noon");
+            Assert.AreEqual("18:00", WorldClockPresenter.FormatTimeOfDay(0.5f), "the night phase starts at dusk");
+            Assert.AreEqual("00:00", WorldClockPresenter.FormatTimeOfDay(0.75f), "midnight is the darkest point");
+        }
+
+        [Test]
+        public void FormatTimeOfDay_ClampsOutOfRangeInputToACycleBoundary()
+        {
+            // Both ends of the cycle are sunrise, so clamping either way lands on 06:00.
+            Assert.AreEqual("06:00", WorldClockPresenter.FormatTimeOfDay(-1f));
+            Assert.AreEqual("06:00", WorldClockPresenter.FormatTimeOfDay(2f));
+        }
+
+        [Test]
+        public void ClockFace_AgreesWithThePhaseLabel()
+        {
+            for (var t = 0f; t < 1f; t += 0.05f)
+            {
+                var model = WorldClockPresenter.Build(
+                    new StubDayNightState { NormalizedTimeOfDay = t, IsNight = t >= 0.5f },
+                    new StubClock());
+                var hour = int.Parse(model.TimeOfDayLabel.Substring(0, 2));
+                var darkHour = hour >= 18 || hour < 6;
+                Assert.AreEqual(
+                    model.IsNight,
+                    darkHour,
+                    "at t=" + t + " the label said " + model.PhaseLabel + " " + model.TimeOfDayLabel);
+            }
+        }
+
+        [Test]
+        public void IsSpeedSelected_MatchesActivePreset()
+        {
+            Assert.IsTrue(WorldClockPresenter.IsSpeedSelected(2f, SimulationSpeedPresets.Two));
+            Assert.IsFalse(WorldClockPresenter.IsSpeedSelected(2f, SimulationSpeedPresets.Four));
+        }
+    }
+
+    public sealed class CreatureHudPresenterTests
+    {
+        [Test]
+        public void Build_NoSelection_PromptsTheClick()
+        {
+            var model = CreatureHudPresenter.Build(null);
+            Assert.IsFalse(model.HasSelection);
+            Assert.AreEqual(CreatureHudPresenter.NoSelection, model.EmptyReason);
+            Assert.AreEqual(GameHudBuilder.MeterCount, model.Meters.Length);
+            Assert.IsFalse(model.Meters[0].HasValue);
+        }
+
+        [Test]
+        public void Build_DestroyedHost_ReportsSelectionLost()
+        {
+            var model = CreatureHudPresenter.Build(new CreatureHudInputs
+            {
+                Selection = new SelectedCreatureSnapshot { HasSelection = true, HostDestroyed = true }
+            });
+            Assert.IsFalse(model.HasSelection);
+            Assert.AreEqual(CreatureHudPresenter.SelectionLost, model.EmptyReason);
+        }
+
+        [Test]
+        public void Build_LivingCreature_TitlesTypesAndMeters()
+        {
+            var model = CreatureHudPresenter.Build(Inputs());
+            Assert.IsTrue(model.HasSelection);
+            Assert.AreEqual("Deer #7", model.Title);
+            Assert.AreEqual("Herbivore", model.TypeLabel);
+            Assert.AreEqual(CreatureRole.Herbivore, model.Role);
+            Assert.IsTrue(model.IsAlive);
+            StringAssert.Contains("Gen 2", model.Subtitle);
+            StringAssert.Contains("Grazing", model.StatusLine);
+
+            CollectionAssert.AreEqual(
+                new[] { "Health", "Hunger", "Thirst", "Energy", "Age" },
+                System.Array.ConvertAll(model.Meters, m => m.Label));
+        }
+
+        [Test]
+        public void Meters_ScoreNeedsByPolarity()
+        {
+            var vitals = new StubVitalState
+            {
+                Health = 90f,
+                Hunger = 85f,
+                Thirst = 60f,
+                Energy = 12f,
+                Age = 50f
+            };
+            var meters = CreatureHudPresenter.BuildMeters(vitals, 100f);
+            Assert.AreEqual(HudMeterSeverity.Good, meters[0].Severity);
+            Assert.AreEqual(HudMeterSeverity.Critical, meters[1].Severity, "a nearly full hunger bar is critical");
+            Assert.AreEqual(HudMeterSeverity.Caution, meters[2].Severity);
+            Assert.AreEqual(HudMeterSeverity.Critical, meters[3].Severity, "a nearly empty energy bar is critical");
+            Assert.AreEqual(HudMeterSeverity.Neutral, meters[4].Severity);
+            Assert.AreEqual(0.85f, meters[1].Fill, 0.0001f);
+            StringAssert.Contains("85%", meters[1].Value);
+        }
+
+        [Test]
+        public void Meters_MissingCapacityIsUnknownRatherThanFull()
+        {
+            var meters = CreatureHudPresenter.BuildMeters(
+                new StubVitalState { MaxHealth = 0f, MaxAge = 0f },
+                0f);
+            Assert.IsFalse(meters[0].HasValue);
+            Assert.AreEqual(HudMeterSeverity.Unknown, meters[0].Severity);
+            Assert.AreEqual(0f, meters[0].Fill);
+            Assert.IsFalse(meters[4].HasValue);
+        }
+
+        [Test]
+        public void AgeMeter_ReadsInDaysWhenDayLengthIsKnown()
+        {
+            var inputs = Inputs();
+            ((StubVitalState)inputs.Selection.Vitals).Age = 240f;
+            ((StubVitalState)inputs.Selection.Vitals).MaxAge = 600f;
+            inputs.DayDurationSeconds = 120f;
+            var age = CreatureHudPresenter.Build(inputs).Meters[4];
+            StringAssert.Contains("2.0d / 5.0d", age.Value);
+            StringAssert.Contains("adult", age.Value);
+        }
+
+        [Test]
+        public void AgeMeter_FallsBackToSecondsWithoutADayLength()
+        {
+            var inputs = Inputs();
+            inputs.DayDurationSeconds = 0f;
+            StringAssert.Contains("10s / 100s", CreatureHudPresenter.Build(inputs).Meters[4].Value);
+        }
+
+        [Test]
+        public void Facts_CoverLineageIntentAndThreat()
+        {
+            var facts = CreatureHudPresenter.Build(Inputs()).Facts;
+            var lookup = new Dictionary<string, string>();
+            for (var i = 0; i < facts.Length; i++)
+            {
+                lookup[facts[i].Label] = facts[i].Value;
+            }
+
+            Assert.AreEqual("Creature:7", lookup["ID"]);
+            Assert.AreEqual("deer", lookup["Species"]);
+            Assert.AreEqual("2", lookup["Generation"]);
+            Assert.AreEqual("Creature:1 + Creature:2", lookup["Parents"]);
+            Assert.AreEqual("3", lookup["Offspring"]);
+            Assert.AreEqual("Grazing", lookup["Doing"]);
+            StringAssert.Contains("12.5m", lookup["Threat"]);
+            Assert.IsFalse(lookup.ContainsKey("Died of"), "a living animal has no cause of death");
+        }
+
+        [Test]
+        public void Facts_FounderAndClearThreatReadPlainly()
+        {
+            var inputs = Inputs();
+            inputs.Selection.Lineage = new StubLineage { Generation = 0 };
+            inputs.Selection.Threat = new StubThreatResponse { HasThreat = false };
+            var facts = CreatureHudPresenter.Build(inputs).Facts;
+            var lookup = new Dictionary<string, string>();
+            for (var i = 0; i < facts.Length; i++)
+            {
+                lookup[facts[i].Label] = facts[i].Value;
+            }
+
+            Assert.AreEqual("founder", lookup["Parents"]);
+            Assert.AreEqual("clear", lookup["Threat"]);
+        }
+
+        [Test]
+        public void Build_DeadCreature_AddsDeathCause()
+        {
+            var inputs = Inputs();
+            var vitals = (StubVitalState)inputs.Selection.Vitals;
+            vitals.IsAlive = false;
+            vitals.CauseOfDeath = DeathCause.Starvation;
+            var model = CreatureHudPresenter.Build(inputs);
+            Assert.IsFalse(model.IsAlive);
+            StringAssert.Contains("dead", model.Subtitle);
+            var facts = model.Facts;
+            Assert.AreEqual("Died of", facts[facts.Length - 1].Label);
+            Assert.AreEqual("starvation", facts[facts.Length - 1].Value);
+        }
+
+        [Test]
+        public void Build_PredatorWithoutSpecies_FallsBackToRoleTitle()
+        {
+            var inputs = Inputs();
+            inputs.Selection.Identity = new StubIdentity
+            {
+                Id = new CreatureId(9),
+                Role = CreatureRole.Predator,
+                SpeciesId = ""
+            };
+            var model = CreatureHudPresenter.Build(inputs);
+            Assert.AreEqual("Predator", model.Title);
+            Assert.AreEqual(CreatureRole.Predator, model.Role);
+        }
+
+        [Test]
+        public void LifeStage_TracksTheAgeFraction()
+        {
+            Assert.AreEqual("juvenile", CreatureHudPresenter.LifeStage(0.1f));
+            Assert.AreEqual("adult", CreatureHudPresenter.LifeStage(0.5f));
+            Assert.AreEqual("elder", CreatureHudPresenter.LifeStage(0.95f));
+        }
+
+        static CreatureHudInputs Inputs()
+        {
+            return new CreatureHudInputs
+            {
+                DayDurationSeconds = 0f,
+                Selection = new SelectedCreatureSnapshot
+                {
+                    HasSelection = true,
+                    Identity = new StubIdentity
+                    {
+                        Id = new CreatureId(7),
+                        Role = CreatureRole.Herbivore,
+                        SpeciesId = "deer"
+                    },
+                    Lineage = new StubLineage
+                    {
+                        Generation = 2,
+                        ParentA = new CreatureId(1),
+                        ParentB = new CreatureId(2)
+                    },
+                    Policy = new StubPolicyOwner { PolicyKind = AgentPolicyKind.ScriptedBaseline },
+                    Vitals = new StubVitalState
+                    {
+                        IsAlive = true,
+                        Health = 80f,
+                        Hunger = 20f,
+                        Thirst = 15f,
+                        Energy = 50f,
+                        Age = 10f,
+                        MaxAge = 100f
+                    },
+                    Activity = new StubActivity { CurrentActivity = "Grazing" },
+                    Intent = new StubAnimalIntent { Intent = AnimalIntentKind.Forage },
+                    Threat = new StubThreatResponse
+                    {
+                        HasThreat = true,
+                        ThreatResponse = ThreatResponseKind.Flee,
+                        ThreatDistance = 12.5f
+                    },
+                    LivingOffspringCount = 3
+                }
+            };
+        }
+    }
+
+    public sealed class CreatureIconFactoryTests
+    {
+        [Test]
+        public void ForRole_CachesOneSpritePerRole()
+        {
+            var herbivore = CreatureIconFactory.ForRole(CreatureRole.Herbivore);
+            var predator = CreatureIconFactory.ForRole(CreatureRole.Predator);
+            Assert.IsNotNull(herbivore);
+            Assert.IsNotNull(predator);
+            Assert.AreNotSame(herbivore, predator);
+            Assert.AreSame(herbivore, CreatureIconFactory.ForRole(CreatureRole.Herbivore));
+            Assert.AreEqual(CreatureIconFactory.IconSize, herbivore.texture.width);
+        }
+    }
+
     sealed class StubActivity : IReadOnlyCreatureActivity
     {
         public string CurrentActivity { get; set; }
+    }
+
+    sealed class StubAnimalIntent : IReadOnlyAnimalIntent
+    {
+        public AnimalIntentKind Intent { get; set; }
+        public Vector3 GoalPosition { get; set; }
+        public bool HasGoal { get; set; }
+        public float IntentAgeSeconds { get; set; }
+    }
+
+    sealed class StubThreatResponse : IReadOnlyThreatResponse
+    {
+        public ThreatResponseKind ThreatResponse { get; set; }
+        public bool HasThreat { get; set; }
+        public Vector3 ThreatPosition { get; set; }
+        public float ThreatDistance { get; set; }
+        public bool ThreatIsActivelyHunting { get; set; }
     }
 
     sealed class StubAiDebug : IReadOnlyCreatureAiDebug

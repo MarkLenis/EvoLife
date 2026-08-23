@@ -42,16 +42,24 @@ namespace EvoLife.Simulation
             }
 
             var settings = resources.SpawnSettings;
-            settings.Seed = configuration.Seeds.ResourceSpawn;
+            settings.Seed = configuration.Seeds.PlantPlacement;
+            resources.WaterPlacementSeed = configuration.Seeds.WaterPlacement;
             var abundance = Mathf.Max(0f, configuration.ResourceAbundance);
             var regen = Mathf.Max(0f, configuration.PlantRegenerationMultiplier);
-            settings.DefaultDensity = BaselinePlantDensity * abundance;
-            settings.DefaultCapacity = BaselinePlantCapacity;
-            settings.DefaultRemaining = BaselinePlantCapacity * Mathf.Min(abundance, 1f);
-            if (abundance > 1f)
+            if (resources.HasAuthoredFoodPatches)
             {
-                settings.DefaultCapacity = BaselinePlantCapacity * abundance;
-                settings.DefaultRemaining = settings.DefaultCapacity;
+                resources.ScaleAuthoredAbundance(abundance);
+            }
+            else
+            {
+                settings.DefaultDensity = BaselinePlantDensity * abundance;
+                settings.DefaultCapacity = BaselinePlantCapacity;
+                settings.DefaultRemaining = BaselinePlantCapacity * Mathf.Min(abundance, 1f);
+                if (abundance > 1f)
+                {
+                    settings.DefaultCapacity = BaselinePlantCapacity * abundance;
+                    settings.DefaultRemaining = settings.DefaultCapacity;
+                }
             }
 
             settings.DefaultRegenPerSecond = BaselineRegenPerSecond * regen;

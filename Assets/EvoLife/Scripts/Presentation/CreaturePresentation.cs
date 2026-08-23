@@ -40,13 +40,70 @@ namespace EvoLife.Presentation
                 return;
             }
 
-            if (visualRoot.childCount == 0)
+            var importedTransform = visualRoot.Find(ImportedVisualUtility.ImportedModelName);
+            var imported = importedTransform != null ? importedTransform.gameObject : null;
+            if (imported == null && (visualRoot.childCount == 0 || UsesPrimitivePlaceholder(visualRoot)))
+            {
+                var catalog = PresentationAssetCatalog.Load();
+                var prefab = catalog != null ? catalog.ForCreature(role) : null;
+                if (prefab != null)
+                {
+                    ClearChildren(visualRoot);
+                    imported = ImportedVisualUtility.Instantiate(
+                        prefab,
+                        visualRoot,
+                        Vector3.zero,
+                        Quaternion.identity);
+                }
+            }
+
+            if (imported == null && visualRoot.childCount == 0)
             {
                 BuildMeshes(visualRoot, role);
             }
 
             BodyColor = PresentationPalette.ForRole(role);
             HasVisuals = true;
+        }
+
+        static bool UsesPrimitivePlaceholder(Transform root)
+        {
+            if (root == null || root.childCount == 0)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < root.childCount; i++)
+            {
+                var name = root.GetChild(i).name;
+                if (name != "Body"
+                    && name != "Head"
+                    && name != "Snout"
+                    && name != "EarL"
+                    && name != "EarR"
+                    && name != "Tail")
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static void ClearChildren(Transform root)
+        {
+            for (var i = root.childCount - 1; i >= 0; i--)
+            {
+                var child = root.GetChild(i).gameObject;
+                if (Application.isPlaying)
+                {
+                    Destroy(child);
+                }
+                else
+                {
+                    DestroyImmediate(child);
+                }
+            }
         }
 
         public static void BuildMeshes(Transform visualRoot, CreatureRole role)
@@ -63,36 +120,42 @@ namespace EvoLife.Presentation
                 case CreatureRole.Predator:
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Body", PrimitiveType.Capsule,
-                        new Vector3(0f, 0.45f, 0f), new Vector3(0.7f, 0.55f, 1.15f), body);
+                        new Vector3(0f, 0.32f, 0.08f), new Vector3(0.62f, 0.42f, 1.35f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Head", PrimitiveType.Sphere,
-                        new Vector3(0f, 0.62f, 0.55f), new Vector3(0.42f, 0.38f, 0.42f), body);
+                        new Vector3(0f, 0.48f, 0.72f), new Vector3(0.34f, 0.30f, 0.46f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Snout", PrimitiveType.Cube,
-                        new Vector3(0f, 0.52f, 0.88f), new Vector3(0.18f, 0.14f, 0.42f), accent);
+                        new Vector3(0f, 0.40f, 1.05f), new Vector3(0.14f, 0.12f, 0.38f), accent);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "EarL", PrimitiveType.Cube,
-                        new Vector3(-0.16f, 0.82f, 0.48f), new Vector3(0.08f, 0.18f, 0.08f), body);
+                        new Vector3(-0.12f, 0.66f, 0.62f), new Vector3(0.06f, 0.16f, 0.08f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "EarR", PrimitiveType.Cube,
-                        new Vector3(0.16f, 0.82f, 0.48f), new Vector3(0.08f, 0.18f, 0.08f), body);
+                        new Vector3(0.12f, 0.66f, 0.62f), new Vector3(0.06f, 0.16f, 0.08f), body);
+                    PresentationPrimitives.CreateChild(
+                        visualRoot, "Tail", PrimitiveType.Capsule,
+                        new Vector3(0f, 0.34f, -0.72f), new Vector3(0.12f, 0.12f, 0.7f), body);
                     break;
                 case CreatureRole.Herbivore:
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Body", PrimitiveType.Sphere,
-                        new Vector3(0f, 0.4f, 0f), new Vector3(0.85f, 0.7f, 1f), body);
+                        new Vector3(0f, 0.52f, 0f), new Vector3(0.72f, 0.92f, 0.78f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Head", PrimitiveType.Sphere,
-                        new Vector3(0f, 0.55f, 0.48f), new Vector3(0.45f, 0.42f, 0.45f), body);
+                        new Vector3(0f, 0.78f, 0.42f), new Vector3(0.42f, 0.40f, 0.42f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "Snout", PrimitiveType.Cube,
-                        new Vector3(0f, 0.48f, 0.72f), new Vector3(0.16f, 0.12f, 0.22f), accent);
+                        new Vector3(0f, 0.70f, 0.68f), new Vector3(0.16f, 0.12f, 0.22f), accent);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "EarL", PrimitiveType.Sphere,
-                        new Vector3(-0.18f, 0.78f, 0.4f), new Vector3(0.16f, 0.22f, 0.12f), body);
+                        new Vector3(-0.16f, 1.02f, 0.34f), new Vector3(0.14f, 0.26f, 0.10f), body);
                     PresentationPrimitives.CreateChild(
                         visualRoot, "EarR", PrimitiveType.Sphere,
-                        new Vector3(0.18f, 0.78f, 0.4f), new Vector3(0.16f, 0.22f, 0.12f), body);
+                        new Vector3(0.16f, 1.02f, 0.34f), new Vector3(0.14f, 0.26f, 0.10f), body);
+                    PresentationPrimitives.CreateChild(
+                        visualRoot, "Tail", PrimitiveType.Capsule,
+                        new Vector3(0f, 0.48f, -0.42f), new Vector3(0.10f, 0.10f, 0.28f), body);
                     break;
                 default:
                     throw new System.ArgumentOutOfRangeException(nameof(role), role, "Unhandled CreatureRole.");

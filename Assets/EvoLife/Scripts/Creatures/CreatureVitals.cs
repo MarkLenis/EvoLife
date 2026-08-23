@@ -48,7 +48,12 @@ namespace EvoLife.Creatures
         public bool IsAlive => biology?.IsAlive ?? false;
         public DeathCause? CauseOfDeath => biology?.CauseOfDeath;
 
-        public void Initialize(SpeciesVitalsDefinition vitalsDefinition, float startingAge = 0f)
+        public void Initialize(
+            SpeciesVitalsDefinition vitalsDefinition,
+            float startingAge = 0f,
+            float startingHungerRatio = 0f,
+            float startingThirstRatio = 0f,
+            float startingEnergyRatio = 1f)
         {
             UnwireEvents(biology);
             definition = vitalsDefinition;
@@ -58,7 +63,13 @@ namespace EvoLife.Creatures
                 return;
             }
 
-            biology = new CreatureBiology(definition.ToMetabolicRates(), startingAge: Mathf.Max(0f, startingAge));
+            var rates = definition.ToMetabolicRates();
+            biology = new CreatureBiology(
+                rates,
+                startingAge: Mathf.Max(0f, startingAge),
+                startingHunger: rates.HungerCapacity * Mathf.Clamp01(startingHungerRatio),
+                startingThirst: rates.ThirstCapacity * Mathf.Clamp01(startingThirstRatio),
+                startingEnergyRatio: Mathf.Clamp01(startingEnergyRatio));
             WireEvents(biology);
         }
 
@@ -87,7 +98,11 @@ namespace EvoLife.Creatures
                 return;
             }
 
-            var metabolism = Mathf.Max(0.01f, phenotype.MetabolismMultiplier);
+            // The canonical optimizer schema intentionally spans 0.2x-3x. Expressing that
+            // entire range as moment-to-moment hunger creates a fifteen-fold survival gap,
+            // which is not credible within one wild population. Preserve individual
+            // variation while bounding the physiological phenotype to +/-35%.
+            var metabolism = Mathf.Clamp(phenotype.MetabolismMultiplier, 0.65f, 1.35f);
             biology.ApplyModifiers(
                 biology.Modifiers.With(
                     maxEnergyMultiplier: Mathf.Max(0.01f, phenotype.MaxEnergyMultiplier),
@@ -153,6 +168,8 @@ namespace EvoLife.Creatures
         {
             biology?.ConsumeEnergy(Mathf.Max(0f, amount));
         }
+
+        public void SetEnergyRatio(float ratio) => biology?.SetEnergyRatio(Mathf.Clamp01(ratio));
 
         public void Rest(float deltaTimeSeconds)
         {

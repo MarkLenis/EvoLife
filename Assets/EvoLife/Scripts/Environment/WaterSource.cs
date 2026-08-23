@@ -6,7 +6,7 @@ namespace EvoLife.Environment
     /// <summary>
     /// Water source. Non-depleting by default. Optional finite capacity/recharge is for experiments.
     /// </summary>
-    public sealed class WaterSource : MonoBehaviour, IResourceNode, ISimulationTickable
+    public sealed class WaterSource : MonoBehaviour, IResourceNode, ISimulationTickable, IWaterAccessProvider
     {
         [SerializeField] bool infiniteSource = true;
         [SerializeField] float maxAmount = 100f;
@@ -14,6 +14,7 @@ namespace EvoLife.Environment
         [SerializeField] float drinkAmountPerRequest = 10f;
         [SerializeField] float rechargePerSecond;
         [SerializeField] ResourceRegistry registry;
+        [SerializeField] WaterBody waterBody;
 
         readonly WaterStock stock = new WaterStock();
         bool stockSynced;
@@ -24,6 +25,8 @@ namespace EvoLife.Environment
         public float Capacity => Stock.Capacity;
         public bool IsDepleted => Stock.IsDepleted;
         public bool IsInfinite => Stock.IsInfinite;
+        public float WaterRadius => Body.WaterRadius;
+        WaterBody Body => waterBody != null ? waterBody : (waterBody = GetComponent<WaterBody>() ?? gameObject.AddComponent<WaterBody>());
         public WaterStock Stock
         {
             get
@@ -33,7 +36,11 @@ namespace EvoLife.Environment
             }
         }
 
-        void Awake() => EnsureStock();
+        void Awake()
+        {
+            EnsureStock();
+            _ = Body;
+        }
 
         void OnEnable()
         {
@@ -92,6 +99,12 @@ namespace EvoLife.Environment
         public float TryConsume(float requestedAmount) => Stock.TryConsume(requestedAmount);
 
         public void Tick(float deltaTimeSeconds) => Stock.Tick(deltaTimeSeconds);
+
+        public bool ContainsWater(Vector3 position, float extraRadius = 0f) =>
+            Body.ContainsWater(position, extraRadius);
+
+        public bool TryGetNearestAccessPoint(Vector3 fromPosition, out Vector3 accessPoint) =>
+            Body.TryGetNearestAccessPoint(fromPosition, out accessPoint);
 
         void EnsureStock()
         {

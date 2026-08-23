@@ -162,7 +162,6 @@ namespace EvoLife.Simulation
             }
 
             requestInFlight = true;
-            LastRequestOffspringCount = 0;
             try
             {
                 LastResult = ReproduceOnce(requesterId);
@@ -428,12 +427,14 @@ namespace EvoLife.Simulation
             if (lifecycleHub != null)
             {
                 lifecycleHub.Died -= OnDied;
+                lifecycleHub.Removed -= OnRemoved;
             }
 
             lifecycleHub = hub;
             if (lifecycleHub != null)
             {
                 lifecycleHub.Died += OnDied;
+                lifecycleHub.Removed += OnRemoved;
             }
         }
 
@@ -442,12 +443,18 @@ namespace EvoLife.Simulation
             if (lifecycleHub != null)
             {
                 lifecycleHub.Died -= OnDied;
+                lifecycleHub.Removed -= OnRemoved;
             }
         }
 
         void OnDied(CreatureDeathNotice notice, IAnalyticsCreatureView view)
         {
             Unregister(notice.Id);
+        }
+
+        void OnRemoved(IAnalyticsCreatureView view)
+        {
+            if (view?.Identity != null) Unregister(view.Identity.Id);
         }
 
         readonly struct PreparedBirth

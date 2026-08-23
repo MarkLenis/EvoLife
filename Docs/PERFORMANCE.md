@@ -53,10 +53,17 @@ Low-risk, behavior-preserving only. The following were inspected and **not** rew
 
 ## Demo scale guidance (unprofiled)
 
-`PresentationDemoBootstrap` defaults to 24 / 6 so the scene is inspectable. Caps on the demo config are 80 herbivores / 24 predators. Raising founder counts toward ~80 / ~12 is a **profiling** exercise in the Unity Profiler (CPU `SimulationRunner.Update`, `ResourceManager.Tick`, `LateUpdate` plant visuals, physics overlaps). Until that is done, do not claim those counts are smooth.
+`PresentationDemoBootstrap` defaults to 64 / 8 so growth is visible. Caps on the demo config are 80 herbivores / 12 predators. Raising founder counts to the 80 / 12 benchmark is a **profiling** exercise in the Unity Profiler. Until that is done, do not claim those counts are smooth.
 
 If a demo hitch appears:
 
 1. Disable `EnvironmentalEventVisualAdapter.enableEffects`
-2. Lower plant density on `DemoBiomeLayout` / `PlantSpawnSettings` (does change resource abundance — that is an experiment knob, not a silent visual-only trick)
+2. Reduce decorative tree/rock counts in `DemoWorldDecor` before cutting scientific plant/creature counts
 3. Keep training on `Bootstrap.unity`
+
+Unity CLI (Editor 6000.5.8f1 or the version in `ProjectSettings/ProjectVersion.txt`):
+
+```text
+Unity.exe -batchmode -nographics -projectPath <repo> -executeMethod EvoLife.EditorTools.EcosystemSceneCli.ApplySceneSetup -quit -logFile -
+Unity.exe -batchmode -nographics -projectPath <repo> -runTests -testPlatform EditMode -testResults <repo>/TestResults-EditMode.xml -logFile -
+```

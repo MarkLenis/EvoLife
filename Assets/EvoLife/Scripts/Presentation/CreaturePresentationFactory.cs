@@ -45,10 +45,14 @@ namespace EvoLife.Presentation
             root.AddComponent<CreatureGenome>();
             root.AddComponent<CreatureCapabilityMotor>();
             root.AddComponent<PlanarMoveActionExecutor>();
+            root.AddComponent<SocialGroupMember>();
+            root.AddComponent<EcologicalIntentController>();
+            root.AddComponent<CarcassEmitter>();
             root.AddComponent<CreatureBrain>();
             root.AddComponent<EvoLifeCreatureAgent>();
             root.AddComponent<CreatureReproductionBridge>();
 
+            SimulationLayers.Apply(root, SimulationLayers.Creature);
             var collider = root.AddComponent<CapsuleCollider>();
             collider.center = new Vector3(0f, 0.45f, 0f);
             collider.radius = role == CreatureRole.Predator ? 0.38f : 0.34f;
@@ -66,7 +70,9 @@ namespace EvoLife.Presentation
 
             var presentation = root.AddComponent<CreaturePresentation>();
             presentation.EnsureVisuals();
+            root.AddComponent<CarcassPresentationEmitter>();
             root.AddComponent<PhenotypeVisual>();
+            root.AddComponent<JuvenileVisualGrowth>();
             return root;
         }
 

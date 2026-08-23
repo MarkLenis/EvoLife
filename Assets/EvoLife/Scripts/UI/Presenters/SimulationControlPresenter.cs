@@ -7,10 +7,14 @@ namespace EvoLife.UI
     {
         public const float One = 1f;
         public const float Two = 2f;
+        public const float Four = 4f;
         public const float Five = 5f;
         public const float Ten = 10f;
 
+        /// <summary>Debug overlay presets. The playable HUD uses <see cref="PlayableCycle"/>.</summary>
         public static readonly float[] Values = { One, Two, Five, Ten };
+
+        public static readonly float[] PlayableCycle = { One, Two, Four };
     }
 
     public sealed class SimulationControlModel

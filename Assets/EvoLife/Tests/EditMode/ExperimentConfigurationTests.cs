@@ -445,6 +445,7 @@ namespace EvoLife.Tests
                     {
                         continue;
                     }
+                    if (identity.Role == CreatureRole.Herbivore)
                     {
                         herbivores++;
                         Assert.AreEqual(AgentPolicyKind.LearnedPpo, owners[i].PolicyKind);
@@ -587,12 +588,47 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void CombinedEarlyStages_SpawnBothDeclaredTrainerBehaviors()
+        {
+            for (var stage = 1; stage <= 2; stage++)
+            {
+                var config = TrainingCurriculum.Create(stage, TrainingCurriculumFocus.Combined);
+                Assert.Greater(config.InitialHerbivores, 0);
+                Assert.Greater(config.InitialPredators, 0);
+                Assert.Greater(config.MinHerbivores, 0);
+                Assert.Greater(config.MinPredators, 0);
+                Assert.AreEqual(AgentPolicyKind.LearnedPpo, config.HerbivorePolicy);
+                Assert.AreEqual(AgentPolicyKind.LearnedPpo, config.PredatorPolicy);
+            }
+        }
+
+        [Test]
         public void Stage5_IsPersistentWithoutRespawn()
         {
             var stage5 = TrainingCurriculum.Create(5, TrainingCurriculumFocus.Combined);
             Assert.AreEqual(EcosystemMode.Persistent, stage5.EcosystemMode);
             Assert.IsFalse(stage5.TrainingRespawnEnabled);
             Assert.IsTrue(stage5.Stopping.StopOnEcosystemExtinction);
+        }
+
+        [Test]
+        public void Stage5_ContinuousTrainerRetainsAgentsWithoutChangingEvaluationDefaults()
+        {
+            var evaluation = TrainingCurriculum.Create(5, TrainingCurriculumFocus.Combined);
+            var training = evaluation.Clone();
+
+            TrainingCurriculum.PrepareForContinuousTrainer(training);
+
+            Assert.AreEqual(EcosystemMode.Persistent, evaluation.EcosystemMode);
+            Assert.IsFalse(evaluation.TrainingRespawnEnabled);
+            Assert.AreEqual(EcosystemMode.TrainingSupport, training.EcosystemMode);
+            Assert.IsTrue(training.TrainingRespawnEnabled);
+            Assert.AreEqual(6, training.MinHerbivores);
+            Assert.AreEqual(2, training.MinPredators);
+            Assert.IsFalse(training.Stopping.HasTimeLimit);
+            Assert.IsFalse(training.Stopping.StopOnEcosystemExtinction);
+            Assert.AreEqual(evaluation.ResourceAbundance, training.ResourceAbundance);
+            Assert.AreEqual(evaluation.PlantRegenerationMultiplier, training.PlantRegenerationMultiplier);
         }
 
         [Test]

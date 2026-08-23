@@ -32,9 +32,9 @@ namespace EvoLife.AI
             return new CompositeObservationSource(
                 vitals,
                 identity,
-                genome != null ? genome.Genome : null,
-                resourceSensor,
-                creatureSensor);
+                resourceSensor: resourceSensor,
+                creatureSensor: creatureSensor,
+                genomeProvider: () => genome != null ? genome.Genome : null);
         }
 
         /// <summary>

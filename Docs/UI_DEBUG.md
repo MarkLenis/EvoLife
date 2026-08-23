@@ -34,6 +34,7 @@ No XR/VR. Old Input Manager (`activeInputHandler: 0`).
 | **-** / **+** | Decrease / increase move speed |
 | **F** | Focus / orbit the selected creature |
 | **C** | Return to free camera |
+| **1–5** | Snap to presentation anchors (Ecology, World Layout, Forest, Wetland, Rocky) when those transforms exist |
 | **Focus** / **Free cam** buttons | Same as F / C |
 
 The camera follows a `Transform` only. It does not read vitals or genomes.

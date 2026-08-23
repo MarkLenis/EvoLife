@@ -19,12 +19,25 @@ namespace EvoLife.Simulation
         public SimulationConfig Config => config;
         public ISimulationClock Clock => clock;
 
+        public void Configure(SimulationClock simulationClock, SimulationConfig simulationConfig)
+        {
+            clock = simulationClock;
+            config = simulationConfig;
+            if (clock != null && config != null)
+            {
+                clock.SetTimeScale(config.DefaultTimeScale);
+            }
+        }
+
         void Awake()
         {
-            tickables.Clear();
+            // Merge rather than clear: a bootstrap with an earlier execution order
+            // registers tickables before this Awake runs, and clearing would silently
+            // drop them, leaving the whole simulation frozen.
             for (var i = 0; i < tickableBehaviours.Count; i++)
             {
-                if (tickableBehaviours[i] is ISimulationTickable tickable)
+                if (tickableBehaviours[i] is ISimulationTickable tickable
+                    && !tickables.Contains(tickable))
                 {
                     tickables.Add(tickable);
                 }

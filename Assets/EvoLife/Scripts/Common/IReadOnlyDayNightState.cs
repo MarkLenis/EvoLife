@@ -8,6 +8,9 @@ namespace EvoLife.Common
         /// <summary>Elapsed fraction of the current day in [0, 1).</summary>
         float NormalizedTimeOfDay { get; }
 
+        /// <summary>One-based count of elapsed simulated days. The first day is 1.</summary>
+        int DayNumber { get; }
+
         float DayDurationSeconds { get; }
 
         bool IsDay { get; }

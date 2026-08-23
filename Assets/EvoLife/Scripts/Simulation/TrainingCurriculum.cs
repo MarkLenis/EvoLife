@@ -120,6 +120,29 @@ namespace EvoLife.Simulation
             }
         }
 
+        /// <summary>
+        /// Adapts a persistent scenario for continuous ML-Agents collection.
+        /// Frozen evaluation keeps the original extinction rules, while a live
+        /// trainer needs population floors so every behavior keeps producing steps.
+        /// </summary>
+        public static void PrepareForContinuousTrainer(ExperimentConfiguration config)
+        {
+            if (config == null)
+            {
+                throw new ArgumentNullException(nameof(config));
+            }
+
+            config.EcosystemMode = EcosystemMode.TrainingSupport;
+            config.TrainingRespawnEnabled = true;
+            config.MinHerbivores = config.InitialHerbivores > 0
+                ? Math.Min(config.InitialHerbivores, 6)
+                : 0;
+            config.MinPredators = config.InitialPredators > 0
+                ? Math.Min(config.InitialPredators, 2)
+                : 0;
+            config.Stopping = ExperimentStoppingConditions.ForTrainingEpisode(0f);
+        }
+
         static void ApplyTrainingDefaults(ExperimentConfiguration config, TrainingCurriculumFocus focus)
         {
             config.EcosystemMode = EcosystemMode.TrainingSupport;
@@ -194,12 +217,19 @@ namespace EvoLife.Simulation
                 config.MinHerbivores = 2;
                 config.MinPredators = 2;
             }
-            else
+            else if (focus == TrainingCurriculumFocus.Herbivore)
             {
                 config.SetInitialPopulation(8, 0);
                 config.MinHerbivores = 4;
                 config.MinPredators = 0;
                 config.MaxPredators = 0;
+            }
+            else
+            {
+                // Combined YAML declares both behaviors, so both must exist from stage 1.
+                config.SetInitialPopulation(8, 2);
+                config.MinHerbivores = 4;
+                config.MinPredators = 1;
             }
         }
 
@@ -215,12 +245,18 @@ namespace EvoLife.Simulation
                 config.MinHerbivores = 4;
                 config.MinPredators = 2;
             }
-            else
+            else if (focus == TrainingCurriculumFocus.Herbivore)
             {
                 config.SetInitialPopulation(12, 0);
                 config.MinHerbivores = 4;
                 config.MinPredators = 0;
                 config.MaxPredators = 0;
+            }
+            else
+            {
+                config.SetInitialPopulation(12, 3);
+                config.MinHerbivores = 4;
+                config.MinPredators = 1;
             }
         }
 
@@ -253,6 +289,9 @@ namespace EvoLife.Simulation
             config.TrainingRespawnEnabled = false;
             config.ResourceAbundance = 1f;
             config.PlantRegenerationMultiplier = 1f;
+            // Wolves and deer have comparable bursts; the predator advantage is modest
+            // endurance plus cooperation, not arcade-level top speed.
+            config.PredatorSpeedBias = 0.9f;
             config.SetInitialPopulation(20, 5);
             config.MinHerbivores = 0;
             config.MinPredators = 0;
@@ -268,6 +307,7 @@ namespace EvoLife.Simulation
             config.MutationMagnitudeScale = ExperimentConfiguration.DefaultMutationMagnitude;
             config.ResourceAbundance = 1f;
             config.PlantRegenerationMultiplier = 1f;
+            config.PredatorSpeedBias = 0.9f;
             config.SetInitialPopulation(20, 5);
             config.MinHerbivores = 0;
             config.MinPredators = 0;

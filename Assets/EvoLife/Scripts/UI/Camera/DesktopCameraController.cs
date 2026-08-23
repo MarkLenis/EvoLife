@@ -21,12 +21,15 @@ namespace EvoLife.UI
         [SerializeField] float minFov = 25f;
         [SerializeField] float maxFov = 80f;
         [SerializeField] float minOrbitDistance = 2.5f;
-        [SerializeField] float maxOrbitDistance = 80f;
+        [SerializeField] float maxOrbitDistance = 160f;
         [SerializeField] float orbitDistance = 14f;
         [SerializeField] float minPitch = -80f;
         [SerializeField] float maxPitch = 80f;
         [SerializeField] KeyCode focusKey = KeyCode.F;
         [SerializeField] KeyCode freeKey = KeyCode.C;
+        [SerializeField] KeyCode ecologyAnchorKey = KeyCode.Alpha1;
+        [SerializeField] KeyCode worldLayoutAnchorKey = KeyCode.Alpha2;
+        [SerializeField] Transform[] presentationAnchors;
         [SerializeField] KeyCode speedUpKey = KeyCode.Equals;
         [SerializeField] KeyCode speedDownKey = KeyCode.Minus;
 
@@ -90,6 +93,43 @@ namespace EvoLife.UI
             yaw = euler.y;
             pitch = NormalizePitch(euler.x);
             fov = cam != null ? cam.fieldOfView : 60f;
+            ResolveAnchors();
+        }
+
+        public void ApplyAnchor(Transform anchor)
+        {
+            if (anchor == null)
+            {
+                return;
+            }
+
+            ReturnToFree();
+            transform.SetPositionAndRotation(anchor.position, anchor.rotation);
+        }
+
+        public Transform FindAnchor(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            ResolveAnchors();
+            if (presentationAnchors == null)
+            {
+                return null;
+            }
+
+            for (var i = 0; i < presentationAnchors.Length; i++)
+            {
+                var anchor = presentationAnchors[i];
+                if (anchor != null && anchor.name == name)
+                {
+                    return anchor;
+                }
+            }
+
+            return null;
         }
 
         void Update()
@@ -108,6 +148,12 @@ namespace EvoLife.UI
             {
                 ReturnToFree();
             }
+
+            TryApplyNumberedAnchor(ecologyAnchorKey, 0);
+            TryApplyNumberedAnchor(worldLayoutAnchorKey, 1);
+            TryApplyNumberedAnchor(KeyCode.Alpha3, 2);
+            TryApplyNumberedAnchor(KeyCode.Alpha4, 3);
+            TryApplyNumberedAnchor(KeyCode.Alpha5, 4);
 
             if (Input.GetKeyDown(speedUpKey) || Input.GetKeyDown(KeyCode.Plus) || Input.GetKeyDown(KeyCode.KeypadPlus))
             {
@@ -249,6 +295,45 @@ namespace EvoLife.UI
             }
 
             return eulerX;
+        }
+
+        void TryApplyNumberedAnchor(KeyCode key, int index)
+        {
+            if (!Input.GetKeyDown(key))
+            {
+                return;
+            }
+
+            ResolveAnchors();
+            if (presentationAnchors == null || index < 0 || index >= presentationAnchors.Length)
+            {
+                return;
+            }
+
+            ApplyAnchor(presentationAnchors[index]);
+        }
+
+        void ResolveAnchors()
+        {
+            if (presentationAnchors != null && presentationAnchors.Length == 5)
+            {
+                return;
+            }
+
+            var names = new[]
+            {
+                "CameraAnchor_Ecology",
+                "CameraAnchor_WorldLayout",
+                "CameraAnchor_Forest",
+                "CameraAnchor_Wetland",
+                "CameraAnchor_Rocky"
+            };
+            presentationAnchors = new Transform[names.Length];
+            for (var i = 0; i < names.Length; i++)
+            {
+                var go = GameObject.Find(names[i]);
+                presentationAnchors[i] = go != null ? go.transform : null;
+            }
         }
     }
 }

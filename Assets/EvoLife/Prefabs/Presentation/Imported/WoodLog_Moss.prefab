@@ -1,0 +1,136 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6414474092501826746
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2837691783628620213}
+  m_Layer: 0
+  m_Name: WoodLog_Moss
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2837691783628620213
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6414474092501826746}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 8290733229497591179}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &8395871405237224032
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 2837691783628620213}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 79.89482
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 79.89482
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 79.89482
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.094271295
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.0011368096
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.13026866
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071067
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_ReceiveShadows
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_LightProbeUsage
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: b9e10eaebae759e4a9fa4d8e60bbbe46, type: 2}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 273cd4ff8f1012f4d888ee3ba67917ec, type: 2}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: f6874b7f876de134188d5c0257d14c2c, type: 2}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: 'm_Materials.Array.data[3]'
+      value: 
+      objectReference: {fileID: 2100000, guid: c5fdbe847ed12cd4bafce187e36c59f0, type: 2}
+    - target: {fileID: -7511558181221131132, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: 'm_Materials.Array.data[4]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 0cce136c233c8424984be82c51672b3f, type: 2}
+    - target: {fileID: 919132149155446097, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+      propertyPath: m_Name
+      value: WoodLog_Moss
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+--- !u!4 &8290733229497591179 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 742a7b0e4da702e46998ccce7e29d7a5, type: 3}
+  m_PrefabInstance: {fileID: 8395871405237224032}
+  m_PrefabAsset: {fileID: 0}

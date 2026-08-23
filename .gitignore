@@ -53,10 +53,21 @@ Backend/*.egg-info/
 # ML-Agents / Training outputs
 Training/results/
 Training/runs/
+Training/.conda/
+Training/.venv/
+Training/build/
+Training/evaluation/
 *.onnx
 *.pt
 *.pth
 ml-agents.log
+
+# Local validation / CI scratch
+TestResults-*
+TEST_BUILD/
+TempCliCompile/
+*.log
+!Docs/**/*.log
 
 # Cursor / local agent
 .cursor/

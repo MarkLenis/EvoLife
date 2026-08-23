@@ -215,7 +215,9 @@ namespace EvoLife.UI
             }
 
             var phase = dayNight.IsNight ? "night" : "day";
-            return phase + "  t=" + dayNight.NormalizedTimeOfDay.ToString("0.00", CultureInfo.InvariantCulture);
+            return "day " + dayNight.DayNumber.ToString(CultureInfo.InvariantCulture)
+                + ", " + phase
+                + "  t=" + dayNight.NormalizedTimeOfDay.ToString("0.00", CultureInfo.InvariantCulture);
         }
 
         static string BuildSummary(DashboardModel model)

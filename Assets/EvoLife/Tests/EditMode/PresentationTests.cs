@@ -40,6 +40,30 @@ namespace EvoLife.Tests
                 Assert.IsNull(predator.GetComponent<MeshCollider>());
                 Assert.IsNotNull(herbivore.transform.Find(PresentationPrimitives.VisualRootName));
                 Assert.Greater(herbivore.transform.Find(PresentationPrimitives.VisualRootName).childCount, 0);
+                Assert.IsEmpty(
+                    herbivore.transform.Find(PresentationPrimitives.VisualRootName).GetComponentsInChildren<Collider>(true));
+                var animators = herbivore.transform.Find(PresentationPrimitives.VisualRootName)
+                    .GetComponentsInChildren<Animator>(true);
+                for (var i = 0; i < animators.Length; i++)
+                {
+                    Assert.IsFalse(animators[i].applyRootMotion);
+                }
+
+                var imported = herbivore.transform.Find(
+                    PresentationPrimitives.VisualRootName + "/" + ImportedVisualUtility.ImportedModelName);
+                if (imported != null)
+                {
+                    var renderers = imported.GetComponentsInChildren<Renderer>(true);
+                    for (var rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+                    {
+                        var materials = renderers[rendererIndex].sharedMaterials;
+                        for (var materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+                        {
+                            Assert.IsNotNull(materials[materialIndex]);
+                            Assert.AreEqual("EvoLife/StylizedImported", materials[materialIndex].shader.name);
+                        }
+                    }
+                }
             }
             finally
             {
@@ -133,16 +157,63 @@ namespace EvoLife.Tests
         public void DemoBiomeLayout_KeepsSpecializedZonesFirst()
         {
             var zones = DemoBiomeLayout.CreateZones();
+            Assert.Greater(zones.Count, 3);
             Assert.AreEqual(BiomeKind.Forest, zones[0].Kind);
-            Assert.AreEqual(BiomeKind.Wetland, zones[1].Kind);
-            Assert.AreEqual(BiomeKind.Rocky, zones[2].Kind);
-            Assert.AreEqual(BiomeKind.Grassland, zones[3].Kind);
+            for (var i = 0; i < zones.Count; i++)
+            {
+                Assert.AreNotEqual(BiomeKind.Grassland, zones[i].Kind);
+            }
 
             var map = new BiomeMap();
             map.ReplaceZones(zones);
-            Assert.AreEqual(BiomeKind.Forest, map.ResolveKind(new Vector3(-16f, 0f, 14f)));
-            Assert.AreEqual(BiomeKind.Wetland, map.ResolveKind(new Vector3(18f, 0f, 12f)));
-            Assert.AreEqual(BiomeKind.Rocky, map.ResolveKind(new Vector3(2f, 0f, -18f)));
+            Assert.AreEqual(BiomeKind.Forest, map.ResolveKind(DemoBiomeLayout.ForestCenter));
+            Assert.AreEqual(BiomeKind.Wetland, map.ResolveKind(DemoBiomeLayout.WetlandCenter));
+            Assert.AreEqual(BiomeKind.Rocky, map.ResolveKind(DemoBiomeLayout.RockyCenter));
+            Assert.AreEqual(BiomeKind.Grassland, map.ResolveKind(Vector3.zero));
+        }
+
+        [Test]
+        public void DemoWorldDecor_BuildsValleyDetailsAndLimitsCollidersToObstacleProxies()
+        {
+            var root = new GameObject("DecorTest");
+            try
+            {
+                DemoWorldDecor.Build(root.transform);
+
+                Assert.IsNotNull(root.transform.Find("ForestDecor"));
+                Assert.IsNotNull(root.transform.Find("WetlandDecor"));
+                Assert.IsNotNull(root.transform.Find("RockyDecor"));
+                Assert.IsNotNull(root.transform.Find("GrasslandDecor"));
+                Assert.IsNotNull(root.transform.Find("MountainBasin"));
+                Assert.IsNotNull(root.transform.Find("PresentationDetails"));
+                Assert.Greater(root.GetComponentsInChildren<Renderer>(true).Length, 0);
+                var proxyRoot = root.transform.Find("LandmarkObstacleProxies");
+                var rockyRoot = root.transform.Find("RockyDecor");
+                Assert.IsNotNull(proxyRoot);
+                Assert.IsNotNull(rockyRoot.Find("TerracedStoneShelves"));
+                Assert.IsNotNull(rockyRoot.Find("WeatheredStoneArch"));
+                Assert.IsNotNull(rockyRoot.Find("RockyLandmarks"));
+                Assert.GreaterOrEqual(rockyRoot.GetComponentsInChildren<Collider>(true).Length, 5,
+                    "The rocky biome should contain several readable landmark obstacles.");
+                var colliders = root.GetComponentsInChildren<Collider>(true);
+                Assert.Greater(colliders.Length, 0);
+                for (var i = 0; i < colliders.Length; i++)
+                {
+                    Assert.IsTrue(
+                        colliders[i].transform.IsChildOf(proxyRoot) || colliders[i].transform.IsChildOf(rockyRoot),
+                        "Only intentional landmark obstacles may have colliders.");
+                }
+
+                var childCount = root.transform.childCount;
+                var rendererCount = root.GetComponentsInChildren<Renderer>(true).Length;
+                DemoWorldDecor.Build(root.transform);
+                Assert.AreEqual(childCount, root.transform.childCount);
+                Assert.AreEqual(rendererCount, root.GetComponentsInChildren<Renderer>(true).Length);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
     }
 }

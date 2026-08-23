@@ -70,5 +70,32 @@ namespace EvoLife.Tests
 
             Object.DestroyImmediate(go);
         }
+
+        [Test]
+        public void CreatureSpawner_DemoFounderStability_ClampsOnlyGeneratedFounderLifetime()
+        {
+            var go = new GameObject("FounderStabilitySpawner");
+            var vitals = ScriptableObject.CreateInstance<SpeciesVitalsDefinition>();
+            try
+            {
+                var spawner = go.AddComponent<CreatureSpawner>();
+                spawner.Configure(null, null, vitals: vitals);
+                spawner.SetSeed(123);
+                spawner.SetFounderStability(0.18f, 0.38f, 2400f);
+                var founder = spawner.ResolveSpawnGenome();
+                Assert.GreaterOrEqual(founder.Get(TraitId.MaximumAge), 500f);
+
+                var supplied = Genome.CreateDefault();
+                supplied.Set(TraitId.MaximumAge, 100f);
+                var offspring = spawner.ResolveSpawnGenome(supplied);
+                Assert.AreEqual(100f, offspring.Get(TraitId.MaximumAge), 0.0001f,
+                    "provided offspring genomes must retain inherited lifespan variation");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(vitals);
+            }
+        }
     }
 }

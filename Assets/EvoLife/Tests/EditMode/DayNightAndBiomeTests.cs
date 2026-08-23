@@ -42,6 +42,22 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void DayNumber_StartsAtOneAndIncrementsOnEachWrap()
+        {
+            var cycle = new DayNightCycle(dayDurationSeconds: 10f);
+            Assert.AreEqual(1, cycle.DayNumber);
+
+            cycle.Tick(9.5f);
+            Assert.AreEqual(1, cycle.DayNumber, "the first day lasts until the cycle wraps");
+
+            cycle.Tick(1f);
+            Assert.AreEqual(2, cycle.DayNumber);
+
+            cycle.Tick(20f);
+            Assert.AreEqual(4, cycle.DayNumber);
+        }
+
+        [Test]
         public void DayNightManager_MatchesCycleAndDoesNotUseWallClock()
         {
             var go = new GameObject("DayNight");
