@@ -1,0 +1,5 @@
+# NVIDIA Blackwell-compatible GPU stack. setup_training_env.ps1 installs this
+# with the official PyTorch CUDA 12.8 wheel index.
+setuptools==80.9.0
+torch==2.7.1+cu128
+mlagents==1.1.0

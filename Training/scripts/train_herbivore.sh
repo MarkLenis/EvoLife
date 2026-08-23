@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Train EvoLifeHerbivore PPO.
 # Usage:
-#   1. pip install mlagents  # compatible with com.unity.ml-agents 2.0.x
+#   1. Use Python 3.10.12 and install mlagents==1.1.0 (Unity package 4.0.x).
 #   2. Start this script; it waits for a Unity trainer connection.
 #   3. Open Unity, load a herbivore training experiment (LearnedPpo herbivores), press Play.
 # Optional:

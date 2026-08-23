@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EvoLife Training Observatory</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div>
+      <p class="eyebrow">LIVE TRAINING TELEMETRY</p>
+      <h1>EvoLife <span>Observatory</span></h1>
+    </div>
+    <div class="header-actions">
+      <select id="run-select" aria-label="Training run"></select>
+      <div id="live-pill" class="pill idle"><i></i><span>Waiting</span></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="empty" class="empty hidden">
+      <h2>No training data yet</h2>
+      <p>Start ML-Agents training and this page will discover its event files automatically.</p>
+    </section>
+
+    <section id="overview" class="metrics"></section>
+
+    <section class="panel progress-panel">
+      <div class="panel-heading">
+        <div><p class="eyebrow">CURRICULUM</p><h2>Stage progress</h2></div>
+        <span id="updated" class="muted">—</span>
+      </div>
+      <div id="stage-track" class="stage-track"></div>
+    </section>
+
+    <section class="role-grid">
+      <article class="panel role-card prey" data-role="prey">
+        <div class="role-heading"><div class="role-icon">P</div><div><p class="eyebrow">HERBIVORE POLICY</p><h2>Prey</h2></div><span class="step" data-field="step">—</span></div>
+        <div class="progress"><div data-field="bar"></div></div>
+        <div class="mini-metrics" data-field="metrics"></div>
+      </article>
+      <article class="panel role-card predator" data-role="predator">
+        <div class="role-heading"><div class="role-icon">W</div><div><p class="eyebrow">PREDATOR POLICY</p><h2>Predator</h2></div><span class="step" data-field="step">—</span></div>
+        <div class="progress"><div data-field="bar"></div></div>
+        <div class="mini-metrics" data-field="metrics"></div>
+      </article>
+    </section>
+
+    <section class="chart-grid">
+      <article class="panel chart-card"><div class="chart-title"><div><p class="eyebrow">PERFORMANCE</p><h3>Cumulative reward</h3></div><span>higher is better</span></div><canvas id="reward-chart"></canvas></article>
+      <article class="panel chart-card"><div class="chart-title"><div><p class="eyebrow">STABILITY</p><h3>Episode length</h3></div><span>environment steps</span></div><canvas id="episode-chart"></canvas></article>
+      <article class="panel chart-card"><div class="chart-title"><div><p class="eyebrow">OPTIMIZATION</p><h3>Policy loss</h3></div><span>training signal</span></div><canvas id="policy-chart"></canvas></article>
+      <article class="panel chart-card"><div class="chart-title"><div><p class="eyebrow">OPTIMIZATION</p><h3>Value loss</h3></div><span>critic error</span></div><canvas id="value-chart"></canvas></article>
+    </section>
+
+    <footer><span>Read-only local dashboard</span><span>Auto-refreshes every 5 seconds</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

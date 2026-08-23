@@ -1,0 +1,4 @@
+# Must match com.unity.ml-agents 4.0.x in Packages/manifest.json.
+setuptools==80.9.0
+torch==2.1.1
+mlagents==1.1.0
