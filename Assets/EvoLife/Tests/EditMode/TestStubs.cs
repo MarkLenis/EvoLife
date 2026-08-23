@@ -18,6 +18,16 @@ namespace EvoLife.Tests
         public DeathCause? CauseOfDeath { get; set; }
     }
 
+    sealed class StubDayNightState : IReadOnlyDayNightState
+    {
+        public float NormalizedTimeOfDay { get; set; }
+        public int DayNumber { get; set; } = 1;
+        public float DayDurationSeconds { get; set; } = 120f;
+        public bool IsNight { get; set; }
+        public bool IsDay => !IsNight;
+        public DayNightPhase Phase => IsNight ? DayNightPhase.Night : DayNightPhase.Day;
+    }
+
     sealed class StubIdentity : ICreatureIdentity
     {
         public CreatureId Id { get; set; }
@@ -101,5 +111,14 @@ namespace EvoLife.Tests
         public int TotalAlive { get; set; }
         public int Births { get; set; }
         public int Deaths { get; set; }
+    }
+
+    sealed class StubSeason : IReadOnlySeasonState
+    {
+        public SeasonKind Season { get; set; }
+        public float NormalizedYear { get; set; }
+        public float NormalizedSeason { get; set; }
+        public float TemperatureNormalized { get; set; }
+        public float ForageMultiplier { get; set; }
     }
 }

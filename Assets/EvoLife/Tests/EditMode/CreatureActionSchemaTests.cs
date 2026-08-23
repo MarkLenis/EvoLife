@@ -9,7 +9,7 @@ namespace EvoLife.Tests
         [Test]
         public void ContinuousCount_MatchesNames()
         {
-            Assert.AreEqual(2, CreatureActionSchema.Version);
+            Assert.AreEqual(3, CreatureActionSchema.Version);
             Assert.AreEqual(3, CreatureActionSchema.ContinuousCount);
             Assert.AreEqual(1, CreatureActionSchema.DiscreteBranchCount);
             Assert.AreEqual(6, CreatureActionSchema.InteractionBranchSize);
@@ -79,7 +79,7 @@ namespace EvoLife.Tests
         {
             var copy = CreatureActionSchema.ClampCopy(new[] { -0.25f, 0.8f, 0.5f, 99f });
             Assert.AreEqual(3, copy.Length);
-            Assert.AreEqual(-0.25f, copy[0], 0.0001f);
+            Assert.AreEqual(0f, copy[0], 0.0001f);
             Assert.AreEqual(0.8f, copy[1], 0.0001f);
             Assert.AreEqual(0.5f, copy[2], 0.0001f);
         }

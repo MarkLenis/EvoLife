@@ -48,5 +48,33 @@ namespace EvoLife.Tests
 
             Object.DestroyImmediate(go);
         }
+
+        [Test]
+        public void InterventionsAndSpeciesHistory_AreSeparateFromBirthsAndDeaths()
+        {
+            var go = new GameObject("PopulationInterventionTest");
+            try
+            {
+                var tracker = go.AddComponent<PopulationTracker>();
+                tracker.Register(new CreatureId(10), CreatureRole.Herbivore, "deer", false);
+                tracker.Register(new CreatureId(11), CreatureRole.Herbivore, "deer", true);
+                tracker.UnregisterIntervention(new CreatureId(11));
+
+                Assert.AreEqual(1, tracker.Births);
+                Assert.AreEqual(0, tracker.Deaths);
+                Assert.AreEqual(1, tracker.Added);
+                Assert.AreEqual(1, tracker.Removed);
+                Assert.AreEqual(1, tracker.Species.Count);
+                Assert.AreEqual("deer", tracker.Species[0].SpeciesId);
+                Assert.AreEqual(1, tracker.Species[0].Alive);
+                Assert.AreEqual(1, tracker.Species[0].Births);
+                Assert.AreEqual(1, tracker.Species[0].Added);
+                Assert.AreEqual(1, tracker.Species[0].Removed);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

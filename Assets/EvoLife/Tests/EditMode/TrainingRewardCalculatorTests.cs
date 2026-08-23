@@ -100,5 +100,26 @@ namespace EvoLife.Tests
             var calculator = new SurvivalRewardCalculator();
             Assert.AreEqual(-1f, calculator.CalculateReward(new StubVitalState { IsAlive = false }, true), 0.0001f);
         }
+
+        [Test]
+        public void InteractionRewards_DistinguishAttackFromKill()
+        {
+            var settings = TrainingRewardSettings.CreateDefault();
+            settings.SuccessfulAttackReward = 0.05f;
+            settings.PredatorKillReward = 1f;
+
+            Assert.AreEqual(
+                0f,
+                settings.InteractionReward(CreatureActionSchema.InteractionAttack, false, false),
+                0.0001f);
+            Assert.AreEqual(
+                0.05f,
+                settings.InteractionReward(CreatureActionSchema.InteractionAttack, true, false),
+                0.0001f);
+            Assert.AreEqual(
+                1.05f,
+                settings.InteractionReward(CreatureActionSchema.InteractionAttack, true, true),
+                0.0001f);
+        }
     }
 }
