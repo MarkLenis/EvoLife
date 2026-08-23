@@ -20,6 +20,11 @@ namespace EvoLife.Creatures
         public float SprintSpeed => baseSprintSpeed * sprintSpeedMultiplier;
         public float SensoryRangeMultiplier => sensoryRangeMultiplier;
 
+        void Awake()
+        {
+            if (vitals == null) vitals = GetComponent<CreatureVitals>();
+        }
+
         public void ApplyPhenotype(IReadOnlyPhenotype phenotype)
         {
             if (phenotype == null)

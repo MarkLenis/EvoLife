@@ -11,13 +11,18 @@ namespace EvoLife.Creatures
         [Header("Caps")]
         [SerializeField] float maxHealth = 100f;
         [SerializeField] float maxEnergy = 100f;
-        [SerializeField] float maxAge = 600f;
+        // The compressed ecology runs a four-season year in 1200 simulation seconds.
+        // 2400 combined with the heritable 0.2x-4x age multiplier yields roughly
+        // 0.4-8 compressed years instead of universal death after five visual days.
+        [SerializeField] float maxAge = 2400f;
         [SerializeField] float maxHunger = 100f;
         [SerializeField] float maxThirst = 100f;
 
         [Header("Needs increase (per second)")]
-        [SerializeField] float hungerIncreasePerSecond = 1f;
-        [SerializeField] float thirstIncreasePerSecond = 1.5f;
+        // At 120 simulation seconds/day these capacities represent several days,
+        // preventing a missed forage route from causing arcade-like sudden death.
+        [SerializeField] float hungerIncreasePerSecond = 0.25f;
+        [SerializeField] float thirstIncreasePerSecond = 0.4f;
 
         [Header("Energy consumption (per second)")]
         [SerializeField] float passiveEnergyConsumption = 0.5f;
@@ -27,8 +32,8 @@ namespace EvoLife.Creatures
         [SerializeField] float restingRecovery = 3f;
 
         [Header("Damage (per second at threshold)")]
-        [SerializeField] float starvationDamage = 2f;
-        [SerializeField] float dehydrationDamage = 3f;
+        [SerializeField] float starvationDamage = 0.4f;
+        [SerializeField] float dehydrationDamage = 0.7f;
         [SerializeField] float starvationThreshold = 100f;
         [SerializeField] float dehydrationThreshold = 100f;
 

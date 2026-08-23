@@ -23,5 +23,6 @@ namespace EvoLife.Common
     {
         event Action<IAnalyticsCreatureView> Spawned;
         event Action<CreatureDeathNotice, IAnalyticsCreatureView> Died;
+        event Action<IAnalyticsCreatureView> Removed;
     }
 }

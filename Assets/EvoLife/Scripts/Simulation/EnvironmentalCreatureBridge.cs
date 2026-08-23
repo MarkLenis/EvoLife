@@ -110,7 +110,9 @@ namespace EvoLife.Simulation
                     Mathf.Cos(angle) * distance,
                     0f,
                     Mathf.Sin(angle) * distance);
-                if (spawner.Spawn(prefab, position, species, role, genome: null, policy, generation: 0) != null)
+                if (spawner.Spawn(
+                        prefab, position, species, role, genome: null, policy, generation: 0,
+                        populationIntervention: true) != null)
                 {
                     spawned++;
                 }
@@ -127,6 +129,7 @@ namespace EvoLife.Simulation
             }
 
             lifecycleHub.CopyLiveInstances(liveBuffer);
+            liveBuffer.Sort(CompareCreatureIds);
             var removed = 0;
             for (var i = 0; i < liveBuffer.Count && removed < count; i++)
             {
@@ -143,11 +146,19 @@ namespace EvoLife.Simulation
                     continue;
                 }
 
-                vitals.Die(DeathCause.Environmental);
-                removed++;
+                if (lifecycleHub.Despawn(instance)) removed++;
             }
 
             return removed;
+        }
+
+        static int CompareCreatureIds(GameObject left, GameObject right)
+        {
+            var leftIdentity = left != null ? left.GetComponent<CreatureIdentity>() : null;
+            var rightIdentity = right != null ? right.GetComponent<CreatureIdentity>() : null;
+            var leftId = leftIdentity != null ? leftIdentity.Id.Value : int.MaxValue;
+            var rightId = rightIdentity != null ? rightIdentity.Id.Value : int.MaxValue;
+            return leftId.CompareTo(rightId);
         }
 
         GameObject PrefabFor(CreatureRole role)
