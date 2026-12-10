@@ -64,8 +64,10 @@ namespace EvoLife.AI
                     // period instead of deleting all nutrition in a few decision ticks.
                     var eaten = carcass.Consume(Mathf.Min(2.5f, settings.FoodConsumeRequest));
                     if (eaten > 0f) nextPredatorFeedTime = Time.time + 3f;
-                    var nutrition = eaten * 3f;
-                    vitals.ConsumeFood(nutrition, eaten * 1.25f);
+                    // Ninety carcass units now provide 360 hunger points: enough for
+                    // roughly one four-wolf pack without making a kill an instant refill.
+                    var nutrition = eaten * 4f;
+                    vitals.ConsumeFood(nutrition, eaten * 1.5f);
                     origin.GetComponent<EcologicalIntentController>()
                         ?.NotifyCarcassNutritionConsumed(nutrition);
                     Resolve(CreatureActionSchema.InteractionEat, eaten > 0f, carcass.transform);

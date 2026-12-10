@@ -51,7 +51,11 @@ namespace EvoLife.UI
             EnsureCameraAndSelection();
             if (buildRuntimeCanvas)
             {
-                widgets = DesktopDebugUiBuilder.Build(transform, OnSpeedClicked, OnEventClicked, OnToggleAiDebug);
+                widgets = DesktopDebugUiBuilder.Build(
+                    transform,
+                    OnSpeedClicked,
+                    OnEventClicked,
+                    OnToggleAiDebug);
                 BindControlButtons();
             }
 

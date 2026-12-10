@@ -12,7 +12,7 @@ It bridges:
 
 ```
 ML-Agents Academy
-    → CollectObservations (CreatureObservationSchema v2)
+    → CollectObservations (CreatureObservationSchemaV3, 72 values, semantic revision 2)
     → OnActionReceived (CreatureActionSchema v2)
     → IActionExecutor (PlanarMoveActionExecutor + LocalCreatureInteractor)
     → IEpisodeRewardCalculator (TrainingRewardCalculator)
@@ -32,11 +32,16 @@ It does **not** mutate `CreatureVitals` fields. Locomotion is local-forward + ya
 
 `EvoLifeCreatureAgent.Initialize` writes these onto `BehaviorParameters` from `CreatureIdentity.Role`. Set the prefab identity role to match the intended behavior **before** Play, because ML-Agents registers the name at agent initialization.
 
-## Observation vector (CreatureObservationSchema v2)
+## Observation vector (CreatureObservationSchemaV3 semantic revision 2)
 
-Contract: `CreatureObservationSchema` (version **2**, size **31**). Tests fail if `Names.Length`, genetics trait count, or indices drift. This is the only runtime observation layout; v1 is not retained.
+Current recurrent contract: `CreatureObservationSchemaV3` (version **3**, size **72**,
+semantic revision **2**). The original 31-value layout remains as a compatibility core,
+while goal, locomotion, social, environmental, and seasonal context are appended in a
+fixed tested order. Goal/group-centre/group-heading/nearest-member/separation directions
+are agent-local in revision 2. Revision-1 models retain the same tensor size but are not
+inference-compatible and may only initialize fine-tuning.
 
-**PPO schema is unchanged by the Environment module.** Time of day and temperature are available on `EnvironmentObservationSource` (2 optional floats) and `IReadOnlyDayNightState` / `IReadOnlyEnvironmentState`. They are not concatenated into `CompositeObservationSource`. Adding them to training requires a documented schema bump, Training YAML updates, and test updates.
+Time of day, temperature, season, walkability, and forage abundance are included by `GoalConditionedObservationSource` in v3. Any ordering or size change requires a new schema version, matching training YAML and ONNX models, and updated contract tests.
 
 | Index | Name | Range | Source |
 |------:|------|-------|--------|
@@ -197,7 +202,9 @@ Do not treat these as production values:
 
 - Nearby-creature sensing needs colliders; otherwise those eight slots stay zero.
 - `reproduce_request` asks Simulation to attempt local mating. PPO is not given a mating curriculum; it shares eligibility and the executor with the scripted baseline. See [REPRODUCTION.md](REPRODUCTION.md).
-- Time-of-day is not in the 31-float PPO vector. See [ENVIRONMENT.md](ENVIRONMENT.md).
-- No trained ONNX is shipped. Do not commit model binaries unless required.
+- Observation schema v3/72 includes cyclic time-of-day, ecological intent, group center/heading,
+  nearby-member count, nearest-member spacing, and separation context. Sleep timing and shared
+  pack target choice remain deterministic planner responsibilities; PPO controls tactical movement.
+- The standalone presentation ships one herbivore and one predator ONNX export with hashes and provenance under `Resources/Presentation/Models`. They are labeled experimental until the fixed-seed acceptance suite passes.
 - Unity Editor is required to compile/run ML-Agents PlayMode tests.
 - This document does not claim PPO is better than the scripted baseline.

@@ -297,16 +297,16 @@ namespace EvoLife.Environment
                 definition.PlantRegenMultiplier,
                 definition.TemperatureDelta,
                 definition.WaterRechargeMultiplier,
-                definition.AffectedBiomes);
+                null);
 
             if (definition.PlantAvailabilityBoost > 0f)
             {
-                environment?.BoostPlantAvailability(definition.PlantAvailabilityBoost, definition.AffectedBiomes);
+                environment?.BoostPlantAvailability(definition.PlantAvailabilityBoost, null);
             }
 
             if (definition.PlantDepletionFraction > 0f)
             {
-                environment?.DepletePlants(definition.PlantDepletionFraction, definition.AffectedBiomes);
+                environment?.DepletePlants(definition.PlantDepletionFraction, null);
             }
 
             if (definition.DamagePulse > 0f)

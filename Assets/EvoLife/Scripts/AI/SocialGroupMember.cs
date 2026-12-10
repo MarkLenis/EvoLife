@@ -14,6 +14,13 @@ namespace EvoLife.AI
         static readonly List<SocialGroupMember> Active = new List<SocialGroupMember>(128);
         static readonly SocialGroupMember[] CandidateBuffer = new SocialGroupMember[12];
         static readonly float[] CandidateDistances = new float[12];
+        static readonly CreatureSpatialIndex SpatialIndex = new CreatureSpatialIndex(8f);
+        static readonly SpatialCreature[] SpatialBuffer = new SpatialCreature[160];
+        static readonly Dictionary<int, PackHuntTargetLease> PackHuntTargets =
+            new Dictionary<int, PackHuntTargetLease>();
+        static readonly Dictionary<int, GroupAggregate> GroupAggregates = new Dictionary<int, GroupAggregate>();
+        static float lastSpatialRebuild = float.MinValue;
+        static float lastGroupAggregateRebuild = float.MinValue;
         static int nextGroupId = 1;
         static int nextMemberKey = 1;
 
@@ -26,6 +33,7 @@ namespace EvoLife.AI
 
         public int GroupId => groupId;
         public bool IsGroupLeader { get; private set; }
+        public int GroupMemberCount { get; private set; } = 1;
         public int NearbyMemberCount { get; private set; }
         public Vector3 GroupCenter { get; private set; }
         public Vector3 GroupHeading { get; private set; }
@@ -46,13 +54,65 @@ namespace EvoLife.AI
         void OnEnable()
         {
             if (!Active.Contains(this)) Active.Add(this);
+            SpatialIndex.Register(transform, identity);
+            RebuildSpatialIndex(true);
             AssignGroup();
+            RebuildGroupAggregates(true);
             Refresh();
         }
 
-        void OnDisable() => Active.Remove(this);
+        void OnDisable()
+        {
+            SpatialIndex.Unregister(transform);
+            Active.Remove(this);
+        }
 
-        void FixedUpdate() => Refresh();
+        void FixedUpdate()
+        {
+            RebuildSpatialIndex(false);
+            RebuildGroupAggregates(false);
+            Refresh();
+        }
+
+        static void RebuildSpatialIndex(bool force)
+        {
+            if (!force && Mathf.Approximately(lastSpatialRebuild, Time.fixedTime)) return;
+            SpatialIndex.Rebuild();
+            lastSpatialRebuild = Time.fixedTime;
+        }
+
+        static void RebuildGroupAggregates(bool force)
+        {
+            if (!force && Mathf.Approximately(lastGroupAggregateRebuild, Time.fixedTime)) return;
+            GroupAggregates.Clear();
+            for (var i = 0; i < Active.Count; i++)
+            {
+                var member = Active[i];
+                if (member == null || !member.gameObject.activeInHierarchy || member.groupId <= 0) continue;
+                GroupAggregates.TryGetValue(member.groupId, out var aggregate);
+                aggregate.CenterSum += member.transform.position;
+                aggregate.HeadingSum += member.transform.forward;
+                aggregate.Count++;
+                var stableId = StableId(member);
+                if (aggregate.Leader == null || stableId < aggregate.LeaderId)
+                {
+                    aggregate.Leader = member;
+                    aggregate.LeaderId = stableId;
+                }
+                GroupAggregates[member.groupId] = aggregate;
+            }
+            lastGroupAggregateRebuild = Time.fixedTime;
+        }
+
+        static int QueryNearby(
+            Vector3 position,
+            float radius,
+            CreatureRole? role = null,
+            Transform exclude = null)
+        {
+            RebuildSpatialIndex(false);
+            return SpatialIndex.Query(position, radius, SpatialBuffer, role, exclude);
+        }
 
         void AssignGroup()
         {
@@ -108,9 +168,12 @@ namespace EvoLife.AI
             var closestDistance = float.MaxValue;
             var closestDirection = Vector3.zero;
             var radiusSq = neighborRadius * neighborRadius;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(transform.position, neighborRadius);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.groupId != groupId || !SameRole(member)) continue;
                 var delta = member.transform.position - transform.position;
                 delta.y = 0f;
@@ -124,9 +187,11 @@ namespace EvoLife.AI
 
             // Separation is species-local rather than group-local. Independent herds can
             // share a meadow, but they must never collapse into the same physical point.
-            for (var i = 0; i < Active.Count; i++)
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member == this || !SameRole(member)) continue;
                 var delta = member.transform.position - transform.position;
                 delta.y = 0f;
@@ -146,10 +211,23 @@ namespace EvoLife.AI
             }
 
             NearbyMemberCount = Mathf.Max(0, count - 1);
-            GroupCenter = count > 0 ? center / count : transform.position;
-            GroupHeading = heading.sqrMagnitude > 0.001f ? heading.normalized : transform.forward;
-            IsGroupLeader = ownId == leaderId;
-            LeaderPosition = leader != null ? leader.transform.position : transform.position;
+            if (GroupAggregates.TryGetValue(groupId, out var aggregate) && aggregate.Count > 0)
+            {
+                GroupMemberCount = aggregate.Count;
+                GroupCenter = aggregate.CenterSum / aggregate.Count;
+                GroupHeading = aggregate.HeadingSum.sqrMagnitude > 0.001f
+                    ? aggregate.HeadingSum.normalized : transform.forward;
+                IsGroupLeader = aggregate.Leader == this;
+                LeaderPosition = aggregate.Leader != null ? aggregate.Leader.transform.position : transform.position;
+            }
+            else
+            {
+                GroupMemberCount = Mathf.Max(1, count);
+                GroupCenter = count > 0 ? center / count : transform.position;
+                GroupHeading = heading.sqrMagnitude > 0.001f ? heading.normalized : transform.forward;
+                IsGroupLeader = ownId == leaderId;
+                LeaderPosition = leader != null ? leader.transform.position : transform.position;
+            }
             NearestMemberDistance = closestDistance;
             NearestMemberDirection = closestDirection;
             // A symmetric crowd can make the summed vector cancel. The nearest-neighbour
@@ -212,9 +290,12 @@ namespace EvoLife.AI
             nearest = null;
             distance = float.MaxValue;
             if (observer == null) return false;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(observer.position, 180f, role, observer);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.identity == null || member.identity == observerIdentity
                     || member.identity.Role != role || !member.gameObject.activeInHierarchy) continue;
                 var delta = member.transform.position - observer.position;
@@ -225,12 +306,67 @@ namespace EvoLife.AI
             return nearest != null;
         }
 
+        /// <summary>
+        /// Writes the nearest live opposite-role kinematics in distance order. The
+        /// caller owns the result buffer; this method performs no managed allocation.
+        /// </summary>
+        public static int FindNearestRoleSamples(
+            Transform observer,
+            CreatureIdentity observerIdentity,
+            CreatureRole role,
+            float radius,
+            TacticalNeighborSample[] results)
+        {
+            if (results == null || results.Length == 0 || observer == null) return 0;
+            var count = 0;
+            var observerMotor = observer.GetComponent<PlanarMoveActionExecutor>();
+            var observerVelocity = observer.forward * (observerMotor != null ? observerMotor.ActualSpeed : 0f);
+            var queryCount = QueryNearby(observer.position, Mathf.Max(0.1f, radius), role, observer);
+            for (var i = 0; i < queryCount; i++)
+            {
+                var target = SpatialBuffer[i].Transform;
+                if (target == null) continue;
+                var member = target.GetComponent<SocialGroupMember>();
+                if (member == null || member.identity == null || member.identity == observerIdentity
+                    || member.identity.Role != role || !member.gameObject.activeInHierarchy) continue;
+                var vitals = member.GetComponent<CreatureVitals>();
+                if (vitals != null && !vitals.IsAlive) continue;
+                var delta = target.position - observer.position;
+                delta.y = 0f;
+                var distance = delta.magnitude;
+                if (distance > radius) continue;
+                var targetMotor = target.GetComponent<PlanarMoveActionExecutor>();
+                var targetVelocity = target.forward * (targetMotor != null ? targetMotor.ActualSpeed : 0f);
+                var sample = new TacticalNeighborSample
+                {
+                    Direction = distance > 0.001f ? delta / distance : observer.forward,
+                    RelativeVelocity = targetVelocity - observerVelocity,
+                    Distance = distance,
+                    ActivelyHunting = target.GetComponent<EcologicalIntentController>()?.IsActivelyHunting == true,
+                };
+
+                var insert = Mathf.Min(count, results.Length - 1);
+                if (count >= results.Length && distance >= results[results.Length - 1].Distance) continue;
+                while (insert > 0 && results[insert - 1].Distance > distance)
+                {
+                    results[insert] = results[insert - 1];
+                    insert--;
+                }
+                results[insert] = sample;
+                count = Mathf.Min(results.Length, count + 1);
+            }
+            return count;
+        }
+
         public static float DistanceToNearestRole(Vector3 position, CreatureRole role)
         {
             var distance = float.MaxValue;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(position, 180f, role);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.identity == null || member.identity.Role != role
                     || !member.gameObject.activeInHierarchy) continue;
                 var vitals = member.GetComponent<CreatureVitals>();
@@ -257,9 +393,12 @@ namespace EvoLife.AI
             approaching = false;
             if (observer == null) return false;
             var bestScore = float.MinValue;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(observer.position, 40f, CreatureRole.Predator, observer);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.identity == null || member.identity == observerIdentity
                     || member.identity.Role != CreatureRole.Predator || !member.gameObject.activeInHierarchy)
                     continue;
@@ -309,9 +448,12 @@ namespace EvoLife.AI
                 CandidateDistances[i] = float.MaxValue;
             }
             var count = 0;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(observer.position, 180f, role, observer);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.identity == null || member.identity == observerIdentity
                     || member.identity.Role != role || !member.gameObject.activeInHierarchy) continue;
                 var candidateDistance = (member.transform.position - observer.position).sqrMagnitude;
@@ -353,9 +495,12 @@ namespace EvoLife.AI
 
             var bestScore = float.MinValue;
             var bestTie = int.MaxValue;
-            for (var i = 0; i < Active.Count; i++)
+            var queryCount = QueryNearby(observer.position, maxDistance, CreatureRole.Herbivore, observer);
+            for (var i = 0; i < queryCount; i++)
             {
-                var member = Active[i];
+                var member = SpatialBuffer[i].Transform != null
+                    ? SpatialBuffer[i].Transform.GetComponent<SocialGroupMember>()
+                    : null;
                 if (member == null || member.identity == null || member.identity == observerIdentity
                     || member.identity.Role != CreatureRole.Herbivore || !member.gameObject.activeInHierarchy)
                     continue;
@@ -391,7 +536,58 @@ namespace EvoLife.AI
             return selected != null;
         }
 
+        public static bool TryGetPackHuntTarget(int packId, out Transform target)
+        {
+            if (packId > 0 && PackHuntTargets.TryGetValue(packId, out var lease)
+                && Time.time <= lease.ExpiresAt
+                && lease.Target != null && lease.Target.gameObject.activeInHierarchy)
+            {
+                target = lease.Target;
+                var identity = target.GetComponent<CreatureIdentity>();
+                var vitals = target.GetComponent<CreatureVitals>();
+                if (identity != null && identity.Role == CreatureRole.Herbivore
+                    && vitals != null && vitals.IsAlive)
+                    return true;
+            }
+
+            if (packId > 0) PackHuntTargets.Remove(packId);
+            target = null;
+            return false;
+        }
+
+        public static void SetPackHuntTarget(int packId, Transform target)
+        {
+            if (packId > 0 && target != null)
+            {
+                PackHuntTargets[packId] = new PackHuntTargetLease
+                {
+                    Target = target,
+                    ExpiresAt = Time.time + PredationEcology.MaximumHuntBoutSeconds + 0.5f,
+                };
+            }
+        }
+
+        public static void ClearPackHuntTarget(int packId)
+        {
+            if (packId > 0) PackHuntTargets.Remove(packId);
+        }
+
         static float Ratio(float value, float maximum) =>
             maximum > 0f ? Mathf.Clamp01(value / maximum) : 0f;
+
+        struct GroupAggregate
+        {
+            public Vector3 CenterSum;
+            public Vector3 HeadingSum;
+            public int Count;
+            public int LeaderId;
+            public SocialGroupMember Leader;
+        }
+
+        struct PackHuntTargetLease
+        {
+            public Transform Target;
+            public float ExpiresAt;
+        }
     }
 }

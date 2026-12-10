@@ -58,6 +58,7 @@ Training/.venv/
 Training/build/
 Training/evaluation/
 *.onnx
+!Assets/EvoLife/Resources/Presentation/Models/*.onnx
 *.pt
 *.pth
 ml-agents.log

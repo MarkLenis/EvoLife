@@ -1,0 +1,21 @@
+{
+  "status": "experimental",
+  "trainingRun": "finetune_v3r2_adaptation_pair_experimental",
+  "selection": "best domain-scoring fine-tuned pair after four-combination, three-seed cross-test; failed promotion gates",
+  "observationSchema": 3,
+  "observationSize": 72,
+  "semanticRevision": 2,
+  "semanticHash": "v3r2-local-goal-group-20260824",
+  "compatibility": "presentation-compatible experimental inference; Scripted remains the showcase default",
+  "continuousActions": 3,
+  "discreteBranchSize": 6,
+  "architecture": "recurrent PPO tactical control plus deterministic ecological planner",
+  "herbivore": {
+    "file": "EvoLifeHerbivore.onnx",
+    "sha256": "d62e22c2a5f12f80982e2505f9a2207939ba520a7292a6205c9dab968cd9f96a"
+  },
+  "predator": {
+    "file": "EvoLifePredator.onnx",
+    "sha256": "a435d304a2d6a37c2a3e9d8d660488ac8176da620e8b85b3d7a186f4b71acac8"
+  }
+}

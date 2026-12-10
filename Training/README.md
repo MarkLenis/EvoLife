@@ -174,9 +174,52 @@ weakening the real ecosystem test. Stage 6 is reserved for frozen-policy event s
 |---|---|
 | Prey behavior | `EvoLifeHerbivore` |
 | Predator behavior | `EvoLifePredator` |
-| Observation vector | 31 floats, `CreatureObservationSchema` v2 |
+| Observation vector | 72 floats, `CreatureObservationSchemaV3`, semantic revision 2 |
 | Continuous actions | 3: forward, turn, sprint/effort |
 | Discrete actions | one branch of size 6 |
+
+Semantic revision 2 keeps the 72-value tensor shape but expresses planner goal,
+group centre, group heading, nearest-member, and separation directions in the
+animal's local frame. Revision-1 ONNX files are therefore initializer-only: the
+presentation catalog rejects them for inference instead of silently attaching the
+wrong meaning to the same tensor indices.
+
+## Semantic-revision-2 fine-tuning
+
+The bounded adaptation workflow is scripted in
+`Training/scripts/fine_tune_v3r2.ps1`. It uses the four role-specific recurrent PPO
+configs under `Training/configs/fine_tune_v3r2/`, 50k-step increments, and a hard
+250k-step ceiling. The first predator and prey increments use the temporary
+adaptation authority boost and behavioral-cloning strength `0.15`; all later runs
+use the shipping tactical-authority profile.
+
+```powershell
+# Inspect all trainer/build commands without starting a long run.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Training\scripts\fine_tune_v3r2.ps1 -DryRun
+
+# Record new revision-2 demonstrations before adaptation.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Training\scripts\record_demonstrations.ps1 -Role predator -SemanticRevision 2
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Training\scripts\record_demonstrations.ps1 -Role prey -SemanticRevision 2
+
+# Run one bounded increment. The script pauses for domain evaluation.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Training\scripts\fine_tune_v3r2.ps1
+
+# Sweep exported increments against fixed seeds 42, 1337, and 2025.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Training\scripts\evaluate_v3r2_checkpoints.ps1
+```
+
+Continue a passing candidate with `-StartAt predator-ecosystem` (then
+`herbivore-adapt`, `herbivore-ecosystem`, and `deficit`). The script deliberately
+pauses after each increment so a weak checkpoint is never used just because it is
+the latest. `-ContinueWithoutEvaluation` exists only for an explicitly unattended
+full run and is not the selection workflow used for presentation models.
+
+Models are selected by the exported domain report, never by cumulative reward alone.
+The completed 250k revision-2 run did not pass the survival, need, sleep, pack-hunt,
+and evasion gates. Scripted Baseline therefore remains the presentation default and the
+best cross-tested adaptation pair is explicitly labelled Experimental. See
+`Docs/SLEEP_PACK_PPO_PROBLEM_SOLUTION.md` for the problem analysis, exact results, and
+model-selection decision.
 
 Interaction outcomes provide small dense rewards for successful eating, drinking, and
 attacking, plus a predator kill reward. Killing prey also provides predator nutrition;

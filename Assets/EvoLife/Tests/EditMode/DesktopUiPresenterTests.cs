@@ -68,6 +68,39 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void Build_SleepAndPackDiagnosticsAreVisible()
+        {
+            var snapshot = LivingSnapshot();
+            snapshot.WorldPosition = new Vector3(3f, 0f, 4f);
+            snapshot.Sleep = new StubSleepState
+            {
+                IsSleeping = true,
+                SleepPhase = SleepPhase.Sleeping,
+                SleepBoutKind = SleepBoutKind.Circadian,
+                SleepRemainingSeconds = 12.5f,
+                BedPosition = new Vector3(8f, 0f, 6f)
+            };
+            snapshot.SocialGroup = new StubSocialGroup
+            {
+                GroupId = 9,
+                GroupMemberCount = 4,
+                NearbyMemberCount = 2,
+                IsGroupLeader = false,
+                GroupCenter = Vector3.zero
+            };
+
+            var model = CreatureInspectorPresenter.Build(snapshot);
+            Assert.That(model.SleepState, Is.EqualTo("Sleeping"));
+            Assert.That(model.SleepBout, Is.EqualTo("Circadian"));
+            Assert.That(model.SleepRemaining, Is.EqualTo("12.5 s"));
+            Assert.That(model.SleepBed, Is.EqualTo("(8.0, 6.0)"));
+            Assert.That(model.SocialGroupId, Is.EqualTo("9"));
+            Assert.That(model.GroupSize, Is.EqualTo("4"));
+            Assert.That(model.NearbyGroupMembers, Is.EqualTo("2"));
+            Assert.That(model.GroupCenterDistance, Is.EqualTo("5.0 m"));
+        }
+
+        [Test]
         public void Build_MissingAiDebug_MarksDecisionFieldsUnavailable()
         {
             var snapshot = LivingSnapshot();
@@ -767,9 +800,28 @@ namespace EvoLife.Tests
                         ThreatResponse = ThreatResponseKind.Flee,
                         ThreatDistance = 12.5f
                     },
-                    LivingOffspringCount = 3
+                    LivingOffspringCount = 3,
+                    Genome = new StubGenomeTraits(
+                        (CanonicalTraitNames.BaseMovementSpeed, 1.2f),
+                        (CanonicalTraitNames.BodySize, 0.9f))
                 }
             };
+        }
+
+        [Test]
+        public void Facts_IncludeGenomeTraits()
+        {
+            var facts = CreatureHudPresenter.Build(Inputs()).Facts;
+            var lookup = new Dictionary<string, string>();
+            for (var i = 0; i < facts.Length; i++)
+            {
+                lookup[facts[i].Label] = facts[i].Value;
+            }
+
+            Assert.AreEqual("9 traits", lookup["Genetics"]);
+            Assert.AreEqual("1.2", lookup["  Speed"]);
+            Assert.AreEqual("0.9", lookup["  Body size"]);
+            Assert.AreEqual(CreatureInspectorPresenter.Unavailable, lookup["  Vision"]);
         }
     }
 
@@ -799,6 +851,33 @@ namespace EvoLife.Tests
         public Vector3 GoalPosition { get; set; }
         public bool HasGoal { get; set; }
         public float IntentAgeSeconds { get; set; }
+    }
+
+    sealed class StubSleepState : IReadOnlySleepState
+    {
+        public bool IsSleeping { get; set; }
+        public float SleepRemainingSeconds { get; set; }
+        public float SleepAnimationPlaybackRate { get; set; } = 1f;
+        public SleepPhase SleepPhase { get; set; }
+        public SleepBoutKind SleepBoutKind { get; set; }
+        public Vector3 BedPosition { get; set; }
+        public string SleepInterruptionReason { get; set; }
+    }
+
+    sealed class StubSocialGroup : ISocialGroupView
+    {
+        public int GroupId { get; set; }
+        public bool IsGroupLeader { get; set; }
+        public int GroupMemberCount { get; set; }
+        public int NearbyMemberCount { get; set; }
+        public Vector3 GroupCenter { get; set; }
+        public Vector3 GroupHeading { get; set; }
+        public Vector3 LeaderPosition { get; set; }
+        public int FormationIndex { get; set; }
+        public Vector3 NearestMemberDirection { get; set; }
+        public float NearestMemberDistance { get; set; }
+        public Vector3 SeparationDirection { get; set; }
+        public float SeparationStrength { get; set; }
     }
 
     sealed class StubThreatResponse : IReadOnlyThreatResponse

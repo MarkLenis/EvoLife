@@ -39,7 +39,7 @@ namespace EvoLife.AI
                 var intentIndex = (int)intent.Intent;
                 if (intentIndex >= 0 && intentIndex < CreatureObservationSchemaV3.IntentCount)
                     buffer[CreatureObservationSchemaV3.IndexIntent + intentIndex] = 1f;
-                if (intent.HasGoal && owner != null) WriteDirection(buffer, CreatureObservationSchemaV3.IndexGoal, intent.GoalPosition - owner.position, worldRadius);
+                if (intent.HasGoal && owner != null) WriteLocalDirection(buffer, CreatureObservationSchemaV3.IndexGoal, intent.GoalPosition - owner.position, worldRadius);
             }
             if (locomotion != null)
             {
@@ -57,15 +57,18 @@ namespace EvoLife.AI
             if (group != null && owner != null)
             {
                 var i = CreatureObservationSchemaV3.IndexGroup;
-                WriteDirection(buffer, i, group.GroupCenter - owner.position, 20f);
-                buffer[i + 3] = group.GroupHeading.x; buffer[i + 4] = group.GroupHeading.z;
+                WriteLocalDirection(buffer, i, group.GroupCenter - owner.position, 20f);
+                var localHeading = owner.InverseTransformDirection(group.GroupHeading);
+                buffer[i + 3] = localHeading.x; buffer[i + 4] = localHeading.z;
                 buffer[i + 5] = Mathf.Clamp01(group.NearbyMemberCount / 16f);
-                buffer[i + 6] = group.NearestMemberDirection.x;
-                buffer[i + 7] = group.NearestMemberDirection.z;
+                var localNearest = owner.InverseTransformDirection(group.NearestMemberDirection);
+                buffer[i + 6] = localNearest.x;
+                buffer[i + 7] = localNearest.z;
                 buffer[i + 8] = group.NearestMemberDistance < float.MaxValue
                     ? Mathf.Clamp01(group.NearestMemberDistance / 20f) : 1f;
-                buffer[i + 9] = group.SeparationDirection.x;
-                buffer[i + 10] = group.SeparationDirection.z;
+                var localSeparation = owner.InverseTransformDirection(group.SeparationDirection);
+                buffer[i + 9] = localSeparation.x;
+                buffer[i + 10] = localSeparation.z;
                 buffer[i + 11] = group.SeparationStrength;
             }
             var e = CreatureObservationSchemaV3.IndexEnvironment;
@@ -76,10 +79,11 @@ namespace EvoLife.AI
             buffer[e + 7] = resources != null ? Mathf.Clamp01(resources.PlantAbundance) : 0f;
         }
 
-        static void WriteDirection(float[] buffer, int index, Vector3 delta, float range)
+        void WriteLocalDirection(float[] buffer, int index, Vector3 delta, float range)
         {
             delta.y = 0f; var distance = delta.magnitude;
             if (distance > 0.001f) delta /= distance;
+            if (owner != null) delta = owner.InverseTransformDirection(delta);
             buffer[index] = delta.x; buffer[index + 1] = delta.z; buffer[index + 2] = Mathf.Clamp01(distance / range);
         }
 

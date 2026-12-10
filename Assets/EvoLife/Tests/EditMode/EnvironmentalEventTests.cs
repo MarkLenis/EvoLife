@@ -12,6 +12,22 @@ namespace EvoLife.Tests
     public sealed class EnvironmentalEventTests
     {
         [Test]
+        public void Wildfire_AppliesGlobalDamage()
+        {
+            using (var fixture = new EventFixture())
+            {
+                var vitals = new RecordingVitals(null);
+                fixture.Events.Bind(fixture.Resources, vitals, fixture.Population);
+
+                var result = fixture.Events.TryTrigger(EnvironmentalEventKind.Wildfire);
+
+                Assert.AreEqual(EnvironmentalEventTriggerResult.Started, result);
+                Assert.AreEqual(1, vitals.Calls);
+                Assert.AreEqual(1, fixture.Events.ActiveEvents.Count);
+            }
+        }
+
+        [Test]
         public void Drought_ReducesConfiguredRegeneration()
         {
             using (var fixture = new EventFixture())
@@ -30,11 +46,15 @@ namespace EvoLife.Tests
         }
 
         [Test]
-        public void FoodBoom_IncreasesAvailability()
+        public void FoodBoom_IncreasesAvailabilityAcrossBiomes()
         {
             using (var fixture = new EventFixture())
             {
-                var plant = fixture.AddPlant(capacity: 20f, remaining: 2f, regen: 0f);
+                fixture.Resources.Biomes.AddZone(
+                    BiomeZone.Create(BiomeKind.Forest, new Vector3(10f, 0f, 0f), 3f));
+                var grasslandPlant = fixture.AddPlant(capacity: 20f, remaining: 2f, regen: 0f);
+                var forestPlant = fixture.AddPlant(capacity: 20f, remaining: 2f, regen: 0f);
+                forestPlant.transform.position = new Vector3(10f, 0f, 0f);
                 fixture.Events.Trigger(new EnvironmentalEventDefinition
                 {
                     Kind = EnvironmentalEventKind.FoodBoom,
@@ -43,7 +63,8 @@ namespace EvoLife.Tests
                     PlantAvailabilityBoost = 11f
                 });
 
-                Assert.AreEqual(13f, plant.AvailableAmount, 0.0001f);
+                Assert.AreEqual(13f, grasslandPlant.AvailableAmount, 0.0001f);
+                Assert.AreEqual(13f, forestPlant.AvailableAmount, 0.0001f);
             }
         }
 

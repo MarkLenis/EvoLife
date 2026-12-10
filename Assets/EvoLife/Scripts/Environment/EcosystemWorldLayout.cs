@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using EvoLife.Common;
@@ -11,9 +12,20 @@ namespace EvoLife.Environment
     /// </summary>
     public static class EcosystemWorldLayout
     {
+        /// <summary>Shared founder-speed contract for presentation, training, and evaluation.</summary>
+        public const float PresentationPredatorSpeedBias = 0.90f;
         public const float PlayableRadius = 72f;
         public const float VisualRadius = 95f;
         public const float EcologicalRimWidth = 12f;
+        public const float WaterCenterJitter = 14f;
+        public const float FoodPatchCenterJitter = 12f;
+        public const float HerbivoreClusterJitter = 14f;
+        public const float PredatorClusterJitter = 10f;
+        public const float MinWaterSeparation = 8f;
+        public const float MinPatchSeparation = 6f;
+        public const float MinClusterSeparation = 10f;
+        public const float MinPredatorHerbivoreStandoff = 20f;
+        const int PlacementAttempts = 24;
 
         public static readonly Vector3 Origin = Vector3.zero;
         public static readonly Vector3 ForestCenter = new Vector3(-22f, 0f, 44f);
@@ -91,13 +103,11 @@ namespace EvoLife.Environment
 
         public static IReadOnlyList<FounderClusterSpec> CreatePredatorClusters(bool fullLoadBenchmark)
         {
-            var extra = fullLoadBenchmark ? 1 : 0;
+            var packSize = fullLoadBenchmark ? 6 : 4;
             return new[]
             {
-                FounderClusterSpec.Create("ForestEdge", CreatureRole.Predator, new Vector3(-40f, 0f, 36f), 8f, 2 + extra),
-                FounderClusterSpec.Create("RockyFringe", CreatureRole.Predator, new Vector3(22f, 0f, -42f), 8f, 2 + extra),
-                FounderClusterSpec.Create("WetlandSeam", CreatureRole.Predator, new Vector3(-42f, 0f, 4f), 8f, 2 + extra),
-                FounderClusterSpec.Create("OuterGrassland", CreatureRole.Predator, new Vector3(40f, 0f, 28f), 8f, 2 + extra)
+                FounderClusterSpec.Create("ForestPack", CreatureRole.Predator, new Vector3(-40f, 0f, 30f), 7f, packSize),
+                FounderClusterSpec.Create("RockyPack", CreatureRole.Predator, new Vector3(34f, 0f, -34f), 7f, packSize)
             };
         }
 
@@ -115,6 +125,244 @@ namespace EvoLife.Environment
                 DefaultRegenDelaySeconds = 2f,
                 MaxPlacementAttempts = 32
             };
+        }
+
+        /// <summary>
+        /// Derives water, food-patch, and founder-cluster centers from independent seed streams
+        /// while preserving authored counts, radii, names, and biome affinities.
+        /// </summary>
+        public static SeededWorldLayout CreateSeededLayout(
+            int waterSeed,
+            int plantSeed,
+            int founderPositionSeed,
+            bool fullLoadBenchmark)
+        {
+            var map = CreateBiomeMap();
+            // Salt layout streams so patch/cluster centers do not consume the same
+            // first draws as plant micro-placement / animal-in-cluster offsets.
+            var waterRng = new System.Random(Derive(waterSeed, 701));
+            var plantRng = new System.Random(Derive(plantSeed, 503));
+            var founderRng = new System.Random(Derive(founderPositionSeed, 911));
+
+            var placedWaters = new List<Vector3>(WaterSites.Count);
+            var waters = new WaterSiteSpec[WaterSites.Count];
+            for (var i = 0; i < WaterSites.Count; i++)
+            {
+                var template = WaterSites[i];
+                var preferred = map.ResolveKind(template.Position);
+                var position = SampleCenter(
+                    template.Position,
+                    WaterCenterJitter,
+                    preferred,
+                    map,
+                    waterRng,
+                    placedWaters,
+                    MinWaterSeparation);
+                waters[i] = WaterSiteSpec.Create(template.Name, position);
+                placedWaters.Add(position);
+            }
+
+            var placedPatches = new List<Vector3>(FoodPatches.Count);
+            var patches = new FoodPatchSpec[FoodPatches.Count];
+            for (var i = 0; i < FoodPatches.Count; i++)
+            {
+                var template = FoodPatches[i];
+                var position = SampleCenter(
+                    template.Center,
+                    FoodPatchCenterJitter,
+                    template.Biome,
+                    map,
+                    plantRng,
+                    placedPatches,
+                    MinPatchSeparation);
+                patches[i] = FoodPatchSpec.Create(template.Biome, position, template.Radius, template.Count);
+                placedPatches.Add(position);
+            }
+
+            var herbivoreTemplates = CreateHerbivoreClusters(fullLoadBenchmark);
+            var placedClusters = new List<Vector3>(herbivoreTemplates.Count + 2);
+            var herbivores = new FounderClusterSpec[herbivoreTemplates.Count];
+            for (var i = 0; i < herbivoreTemplates.Count; i++)
+            {
+                var template = herbivoreTemplates[i];
+                var preferred = map.ResolveKind(template.Center);
+                var position = SampleCenter(
+                    template.Center,
+                    HerbivoreClusterJitter,
+                    preferred,
+                    map,
+                    founderRng,
+                    placedClusters,
+                    MinClusterSeparation);
+                herbivores[i] = FounderClusterSpec.Create(
+                    template.Name, template.Role, position, template.Radius, template.Count);
+                placedClusters.Add(position);
+            }
+
+            var predatorTemplates = CreatePredatorClusters(fullLoadBenchmark);
+            var predators = new FounderClusterSpec[predatorTemplates.Count];
+            for (var i = 0; i < predatorTemplates.Count; i++)
+            {
+                var template = predatorTemplates[i];
+                var preferred = map.ResolveKind(template.Center);
+                var position = SamplePredatorCenter(
+                    template.Center,
+                    PredatorClusterJitter,
+                    preferred,
+                    map,
+                    founderRng,
+                    placedClusters,
+                    herbivores);
+                predators[i] = FounderClusterSpec.Create(
+                    template.Name, template.Role, position, template.Radius, template.Count);
+                placedClusters.Add(position);
+            }
+
+            return new SeededWorldLayout(waters, patches, herbivores, predators);
+        }
+
+        static BiomeMap CreateBiomeMap()
+        {
+            var map = new BiomeMap();
+            map.ConfigureDefaults(
+                BiomeKind.Grassland,
+                BiomeMap.DefaultRegenFor(BiomeKind.Grassland),
+                BiomeMap.DefaultTemperatureFor(BiomeKind.Grassland),
+                BiomeMap.DefaultDensityFor(BiomeKind.Grassland));
+            map.ReplaceZones(CreateLobes());
+            return map;
+        }
+
+        static Vector3 SamplePredatorCenter(
+            Vector3 anchor,
+            float jitter,
+            BiomeKind preferred,
+            BiomeMap map,
+            System.Random rng,
+            List<Vector3> placed,
+            IReadOnlyList<FounderClusterSpec> herbivores)
+        {
+            Vector3 best = ClampToInner(anchor);
+            var bestDistance = NearestHerbivoreDistance(best, herbivores);
+            var found = false;
+            for (var attempt = 0; attempt < PlacementAttempts * 2; attempt++)
+            {
+                var radius = attempt < PlacementAttempts ? jitter : jitter * 1.75f;
+                var candidate = SampleOffset(anchor, radius, rng);
+                candidate = ClampToInner(candidate);
+                if (!FarEnough(candidate, placed, MinClusterSeparation))
+                {
+                    continue;
+                }
+
+                var distance = NearestHerbivoreDistance(candidate, herbivores);
+                if (distance < MinPredatorHerbivoreStandoff)
+                {
+                    if (!found || distance > bestDistance)
+                    {
+                        best = candidate;
+                        bestDistance = distance;
+                        found = true;
+                    }
+
+                    continue;
+                }
+
+                if (map.ResolveKind(candidate) == preferred || attempt >= PlacementAttempts)
+                {
+                    return candidate;
+                }
+
+                if (!found || distance > bestDistance)
+                {
+                    best = candidate;
+                    bestDistance = distance;
+                    found = true;
+                }
+            }
+
+            return found ? best : ClampToInner(anchor);
+        }
+
+        static Vector3 SampleCenter(
+            Vector3 anchor,
+            float jitter,
+            BiomeKind preferred,
+            BiomeMap map,
+            System.Random rng,
+            List<Vector3> placed,
+            float minSeparation)
+        {
+            Vector3 best = ClampToInner(anchor);
+            var found = false;
+            for (var attempt = 0; attempt < PlacementAttempts; attempt++)
+            {
+                var candidate = SampleOffset(anchor, jitter, rng);
+                candidate = ClampToInner(candidate);
+                if (!FarEnough(candidate, placed, minSeparation))
+                {
+                    continue;
+                }
+
+                if (map.ResolveKind(candidate) == preferred)
+                {
+                    return candidate;
+                }
+
+                if (!found)
+                {
+                    best = candidate;
+                    found = true;
+                }
+            }
+
+            return found ? best : ClampToInner(anchor);
+        }
+
+        static Vector3 SampleOffset(Vector3 anchor, float jitter, System.Random rng)
+        {
+            var angle = rng.NextDouble() * Math.PI * 2.0;
+            var distance = Math.Sqrt(rng.NextDouble()) * jitter;
+            return new Vector3(
+                anchor.x + (float)(Math.Cos(angle) * distance),
+                0f,
+                anchor.z + (float)(Math.Sin(angle) * distance));
+        }
+
+        static Vector3 ClampToInner(Vector3 position)
+        {
+            var planar = new Vector3(position.x, 0f, position.z);
+            var limit = EcologicalInnerRadius;
+            if (planar.sqrMagnitude <= limit * limit)
+            {
+                return planar;
+            }
+
+            return planar.normalized * limit;
+        }
+
+        static bool FarEnough(Vector3 candidate, List<Vector3> placed, float minSeparation)
+        {
+            var minSqr = minSeparation * minSeparation;
+            for (var i = 0; i < placed.Count; i++)
+            {
+                var delta = candidate - placed[i];
+                delta.y = 0f;
+                if (delta.sqrMagnitude < minSqr)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static int Derive(int seed, int salt)
+        {
+            unchecked
+            {
+                return (seed * 397) ^ salt;
+            }
         }
 
         public static int SumPatchPlants()

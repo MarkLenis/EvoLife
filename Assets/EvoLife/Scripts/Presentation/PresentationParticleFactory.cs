@@ -7,6 +7,7 @@ namespace EvoLife.Presentation
     public static class PresentationParticleFactory
     {
         static readonly Dictionary<int, Material> Materials = new Dictionary<int, Material>();
+        static Material billboardTemplate;
 
         public static ParticleSystem Create(
             Transform parent,
@@ -68,22 +69,36 @@ namespace EvoLife.Presentation
 
         public static void SetPlaying(GameObject group, bool playing)
         {
-            if (group == null) return;
+            if (group == null)
+            {
+                return;
+            }
+
+            if (!playing)
+            {
+                var stopped = group.GetComponentsInChildren<ParticleSystem>(true);
+                for (var i = 0; i < stopped.Length; i++)
+                {
+                    stopped[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+
+                group.SetActive(false);
+                return;
+            }
+
             group.SetActive(true);
             var systems = group.GetComponentsInChildren<ParticleSystem>(true);
             for (var i = 0; i < systems.Length; i++)
             {
-                if (playing)
+                var renderer = systems[i].GetComponent<ParticleSystemRenderer>();
+                if (renderer != null && renderer.sharedMaterial == null)
                 {
-                    if (!systems[i].isPlaying) systems[i].Play(true);
+                    renderer.sharedMaterial = MaterialFor(Color.white);
                 }
-                else
-                {
-                    systems[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                }
-            }
 
-            group.SetActive(playing);
+                systems[i].Clear(true);
+                systems[i].Play(true);
+            }
         }
 
         public static void Burst(ParticleSystem particles, int count)
@@ -96,19 +111,29 @@ namespace EvoLife.Presentation
         static Material MaterialFor(Color color)
         {
             var key = ColorUtility.ToHtmlStringRGBA(color).GetHashCode();
-            if (Materials.TryGetValue(key, out var material) && material != null) return material;
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit")
-                ?? Shader.Find("Sprites/Default")
-                ?? Shader.Find("Unlit/Color");
-            material = shader != null ? new Material(shader) : null;
-            if (material != null)
+            if (Materials.TryGetValue(key, out var material) && material != null)
             {
-                material.name = "EvoLifeParticle_" + key;
-                material.hideFlags = HideFlags.HideAndDontSave;
-                material.color = Color.white;
+                return material;
             }
 
+            if (billboardTemplate == null)
+            {
+                billboardTemplate = Resources.Load<Material>("Presentation/ParticleBillboard");
+            }
+
+            if (billboardTemplate != null)
+            {
+                material = new Material(billboardTemplate)
+                {
+                    name = "EvoLifeParticle_" + key,
+                    hideFlags = HideFlags.HideAndDontSave,
+                    color = Color.white
+                };
+                Materials[key] = material;
+                return material;
+            }
+
+            material = PresentationMaterials.ForParticles(color);
             Materials[key] = material;
             return material;
         }

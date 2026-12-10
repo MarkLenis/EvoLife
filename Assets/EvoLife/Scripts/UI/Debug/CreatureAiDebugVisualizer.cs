@@ -9,7 +9,7 @@ namespace EvoLife.UI
     /// </summary>
     public sealed class CreatureAiDebugVisualizer : MonoBehaviour
     {
-        const int LineCount = 9;
+        const int LineCount = 15;
 
         [SerializeField] bool drawSenseRange = true;
         [SerializeField] bool drawInteractionRange = true;
@@ -25,12 +25,18 @@ namespace EvoLife.UI
         LineRenderer[] lines;
         Transform selected;
         IReadOnlyCreatureAiDebug debug;
+        INavigationTarget navigation;
+        IReadOnlyThreatResponse threat;
+        IReadOnlySleepState sleep;
         Material lineMaterial;
 
         public void SetSelected(Transform host, IReadOnlyCreatureAiDebug aiDebug)
         {
             selected = host;
             debug = aiDebug;
+            navigation = host != null ? host.GetComponent<INavigationTarget>() : null;
+            threat = host != null ? host.GetComponent<IReadOnlyThreatResponse>() : null;
+            sleep = host != null ? host.GetComponent<IReadOnlySleepState>() : null;
             if (!AiDebugVisualizationSettings.ShouldDraw(host != null))
             {
                 HideAll();
@@ -54,6 +60,7 @@ namespace EvoLife.UI
             EnsurePool();
             var origin = selected.position + Vector3.up * 0.15f;
             var index = 0;
+            DrawCircle(lines[index++], origin, 0.8f, new Color(1f, 0.72f, 0.12f, 0.9f));
             if (drawSenseRange)
             {
                 DrawCircle(lines[index++], origin, debug.SensoryRange, senseColor);
@@ -104,6 +111,31 @@ namespace EvoLife.UI
             }
             else if (index < lines.Length)
             {
+                Disable(lines[index]);
+            }
+            index++;
+
+            if (navigation != null && navigation.IsReachable)
+                DrawRay(lines[index++], origin, navigation.Position - origin, intentColor);
+            else
+                Disable(lines[index++]);
+
+            if (threat != null && threat.HasThreat)
+                DrawRay(lines[index++], origin, threat.ThreatPosition - origin, predatorColor);
+            else
+                Disable(lines[index++]);
+
+            if (sleep != null && sleep.SleepPhase == SleepPhase.Sleeping)
+            {
+                var iconOrigin = selected.position + Vector3.up * 2.1f;
+                DrawSleepGlyph(lines[index++], iconOrigin, 0.32f);
+                DrawSleepGlyph(lines[index++], iconOrigin + new Vector3(0.34f, 0.28f, 0f), 0.23f);
+                DrawSleepGlyph(lines[index], iconOrigin + new Vector3(0.60f, 0.50f, 0f), 0.16f);
+            }
+            else
+            {
+                Disable(lines[index++]);
+                Disable(lines[index++]);
                 Disable(lines[index]);
             }
 
@@ -206,6 +238,27 @@ namespace EvoLife.UI
                 var angle = step * i;
                 line.SetPosition(i, origin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius);
             }
+        }
+
+        void DrawSleepGlyph(LineRenderer line, Vector3 origin, float size)
+        {
+            // Billboarded three-stroke Z. It is only created for the selected animal
+            // while AI inspection is enabled, keeping the normal ecosystem view clean.
+            var camera = Camera.main;
+            var right = camera != null ? camera.transform.right : Vector3.right;
+            var up = camera != null ? camera.transform.up : Vector3.up;
+            var half = size * 0.5f;
+            line.enabled = true;
+            line.loop = false;
+            line.positionCount = 4;
+            line.startColor = new Color(0.65f, 0.86f, 1f, 0.92f);
+            line.endColor = line.startColor;
+            line.startWidth = Mathf.Max(0.025f, size * 0.11f);
+            line.endWidth = line.startWidth;
+            line.SetPosition(0, origin - right * half + up * half);
+            line.SetPosition(1, origin + right * half + up * half);
+            line.SetPosition(2, origin - right * half - up * half);
+            line.SetPosition(3, origin + right * half - up * half);
         }
 
         void HideAll()

@@ -10,8 +10,8 @@ param(
     [ValidateRange(1, 32)]
     [int]$NumEnvs = 1,
     [int]$Seed = 42,
-    [ValidateSet(2, 3)]
-    [int]$SchemaVersion = 3,
+    [ValidateSet(2, 3, 4)]
+    [int]$SchemaVersion = 4,
     [string]$EnvironmentPath,
     [string]$UnityPath,
     [string]$BuildPath,
@@ -26,6 +26,12 @@ param(
     [switch]$AllowCpu,
     [ValidateRange(5, 60)]
     [int]$QuickMaxMinutes = 55,
+    [ValidateRange(0.0, 0.5)]
+    [double]$AuthorityBoost = 0.0,
+    [switch]$UseEmbeddedOpponent,
+    [switch]$ProductionWorld,
+    [ValidateRange(0.0, 1.0)]
+    [double]$HuntRecoveryScale = 1.0,
     [switch]$DryRun
 )
 
@@ -165,11 +171,11 @@ elseif ($QuickTest) {
     $config = Join-Path $root "Training\configs\quick\$Role.yaml"
 }
 elseif ($Role -eq 'combined') {
-    $configFolder = if ($SchemaVersion -ge 3) { 'curriculum_v3' } else { 'curriculum' }
+    $configFolder = if ($SchemaVersion -ge 4) { 'retrain_v4' } elseif ($SchemaVersion -ge 3) { 'curriculum_v3' } else { 'curriculum' }
     $config = Join-Path $root "Training\configs\$configFolder\combined.yaml"
 }
 else {
-    $configFolder = if ($SchemaVersion -ge 3) { 'curriculum_v3' } else { 'curriculum' }
+    $configFolder = if ($SchemaVersion -ge 4) { 'retrain_v4' } elseif ($SchemaVersion -ge 3) { 'curriculum_v3' } else { 'curriculum' }
     $config = Join-Path $root "Training\configs\$configFolder\$Role.yaml"
 }
 if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
@@ -211,6 +217,9 @@ foreach ($stage in $orderedStages) {
             throw "Run $runId already exists. Use -Resume to continue or -Force to overwrite it."
         }
     }
+    if ($Resume) {
+        # Resume owns its existing optimizer/model state; never also initialize it.
+    }
     elseif ($null -ne $previousRun) {
         $arguments += "--initialize-from=$previousRun"
     }
@@ -237,6 +246,10 @@ foreach ($stage in $orderedStages) {
     $arguments += "--evolife-focus=$Role"
     $arguments += "--evolife-seed=$Seed"
     $arguments += "--evolife-schema-version=$SchemaVersion"
+    $arguments += "--evolife-authority-boost=$AuthorityBoost"
+    $arguments += "--evolife-use-embedded-opponent=$($UseEmbeddedOpponent.IsPresent.ToString().ToLowerInvariant())"
+    $arguments += "--evolife-production-world=$($ProductionWorld.IsPresent.ToString().ToLowerInvariant())"
+    $arguments += "--evolife-hunt-recovery-scale=$HuntRecoveryScale"
 
     Write-Host "Training $Role curriculum stage $stage (run $runId)"
     if ($DryRun) {

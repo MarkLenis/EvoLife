@@ -38,7 +38,13 @@ namespace EvoLife.Tests
                     if (missing > 0) failures.Add(path + " (" + missing + ")");
                 }
             }
-            finally { EditorSceneManager.RestoreSceneManagerSetup(setup); }
+            finally
+            {
+                if (setup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
             Assert.That(failures, Is.Empty, "Scenes with missing scripts:\n" + string.Join("\n", failures));
         }
 
@@ -50,6 +56,25 @@ namespace EvoLife.Tests
             Assert.That(scenes[0].enabled, Is.True);
             Assert.That(scenes[0].path, Is.EqualTo("Assets/EvoLife/Scenes/EvoLifeDemo.unity"));
             for (var i = 1; i < scenes.Length; i++) Assert.That(scenes[i].enabled, Is.False, scenes[i].path);
+        }
+
+        [Test]
+        public void PresentationModelsAreTrackedAndImportable()
+        {
+            Assert.That(
+                AssetDatabase.LoadMainAssetAtPath("Assets/EvoLife/Resources/Presentation/Models/EvoLifeHerbivore.onnx"),
+                Is.Not.Null);
+            Assert.That(
+                AssetDatabase.LoadMainAssetAtPath("Assets/EvoLife/Resources/Presentation/Models/EvoLifePredator.onnx"),
+                Is.Not.Null);
+            var catalog = EvoLife.AI.PresentationPolicyCatalog.LoadDefault();
+            if (catalog.SemanticRevision == EvoLife.AI.PresentationPolicyCatalog.CurrentSemanticRevision)
+                Assert.That(catalog.IsReadyForInference(out var error), Is.True, error);
+            else
+            {
+                Assert.That(catalog.IsReadyForInference(out var error), Is.False);
+                Assert.That(error, Does.Contain("semantic revision"));
+            }
         }
 
         static int MissingInHierarchy(GameObject root)

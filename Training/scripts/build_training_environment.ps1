@@ -21,7 +21,7 @@ function Resolve-UnityExecutable {
         return (Resolve-Path -LiteralPath $Requested).Path
     }
 
-    if (-not [string]::IsNullOrWhiteSpace($env:EVOLIFE_UNITY_PATH) -and
+    if ((-not [string]::IsNullOrWhiteSpace($env:EVOLIFE_UNITY_PATH)) -and
         (Test-Path -LiteralPath $env:EVOLIFE_UNITY_PATH -PathType Leaf)) {
         return $env:EVOLIFE_UNITY_PATH
     }
@@ -74,10 +74,10 @@ if ($unityProcess.ExitCode -ne 0) {
     $managedAssembly = Join-Path (
         Join-Path $outputDirectory ([System.IO.Path]::GetFileNameWithoutExtension($OutputPath) + '_Data')) `
         'Managed\EvoLife.AI.dll'
-    $logReportsSuccess = Test-Path -LiteralPath $logPath -PathType Leaf -and
+    $logReportsSuccess = (Test-Path -LiteralPath $logPath -PathType Leaf) -and
         [bool](Select-String -LiteralPath $logPath -Pattern 'Build Finished, Result: Success.' -SimpleMatch -Quiet)
-    $assemblyWasUpdated = Test-Path -LiteralPath $managedAssembly -PathType Leaf -and
-        (Get-Item -LiteralPath $managedAssembly).LastWriteTime -ge $buildStarted.AddMinutes(-1)
+    $assemblyWasUpdated = (Test-Path -LiteralPath $managedAssembly -PathType Leaf) -and
+        ((Get-Item -LiteralPath $managedAssembly).LastWriteTime -ge $buildStarted.AddMinutes(-1))
     if (-not ($logReportsSuccess -and $assemblyWasUpdated)) {
         throw "Unity build failed with exit code $($unityProcess.ExitCode). See $logPath"
     }

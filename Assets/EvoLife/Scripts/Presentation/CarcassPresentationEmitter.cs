@@ -19,13 +19,23 @@ namespace EvoLife.Presentation
             if (Application.isBatchMode || created.SourceCreature != transform || created.CarcassRoot == null)
                 return;
 
-            var source = transform.Find(PresentationPrimitives.VisualRootName);
+            var sourceVisualRoot = transform.Find(PresentationPrimitives.VisualRootName);
+            if (sourceVisualRoot != null)
+            {
+                var fade = sourceVisualRoot.GetComponent<DeathVisualFade>()
+                    ?? sourceVisualRoot.gameObject.AddComponent<DeathVisualFade>();
+                fade.Begin(0.32f);
+            }
+
+            var source = sourceVisualRoot;
             GameObject visual;
+            Animator liveAnimator = null;
             if (source != null && source.childCount > 0)
             {
                 visual = Instantiate(source.gameObject, created.CarcassRoot, false);
                 visual.name = "Dead" + (created.Role == EvoLife.Common.CreatureRole.Predator ? "Wolf" : "Deer");
                 ImportedVisualUtility.PrepareHierarchy(visual);
+                liveAnimator = transform.GetComponentInChildren<Animator>(true);
             }
             else
             {
@@ -36,13 +46,30 @@ namespace EvoLife.Presentation
             }
 
             visual.transform.localPosition = Vector3.zero;
+            CreaturePresentation.EnsureContactShadow(created.CarcassRoot, created.Role, true);
             var animator = visual.GetComponentInChildren<Animator>(true);
             if (animator != null && animator.runtimeAnimatorController != null && animator.HasState(0, DeathState))
             {
                 animator.applyRootMotion = false;
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 animator.SetInteger("Activity", 4);
-                animator.Play(DeathState, 0, 0f);
+                var terminal = visual.GetComponent<TerminalDeathPose>()
+                    ?? visual.AddComponent<TerminalDeathPose>();
+                var startAt = 0f;
+                if (liveAnimator != null && liveAnimator.HasState(0, DeathState))
+                {
+                    var liveState = liveAnimator.GetCurrentAnimatorStateInfo(0);
+                    if (liveState.fullPathHash == DeathState)
+                    {
+                        startAt = Mathf.Clamp01(liveState.normalizedTime);
+                    }
+                }
+
+                terminal.Play(animator, DeathState, startAt > 0.05f ? Mathf.Max(startAt, 0.82f) : 0.97f);
+                if (startAt > 0.05f)
+                {
+                    animator.Play(DeathState, 0, startAt);
+                }
             }
             else
             {

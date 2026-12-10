@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('combined', 'herbivore', 'predator')]
+    [string]$Role = 'combined',
     [ValidateSet(5, 6)]
     [int]$Stage = 5,
     [int]$Seed = 42,
@@ -7,8 +9,13 @@ param(
     [int]$SimulationSeconds = 120,
     [ValidateRange(1, 100)]
     [int]$TimeScale = 20,
+    [ValidateRange(1024, 65500)]
+    [int]$BasePort = 5005,
     [string]$RunId = 'evolife_v3_spacing_stage5',
-    [ValidateSet(2, 3)]
+    [string]$OpponentRunId = 'evolife_v3_spacing_stage5',
+    [string]$HerbivoreModelId,
+    [string]$PredatorModelId,
+    [ValidateSet(2, 3, 4)]
     [int]$SchemaVersion = 3,
     [string]$ConfigPath,
     [string]$EnvironmentPath,
@@ -16,6 +23,7 @@ param(
     [string]$BuildPath,
     [switch]$Visual,
     [switch]$ProductionWorld,
+    [switch]$FullLoadBenchmark,
     [ValidateRange(20, 3600)]
     [int]$SeasonSeconds = 300,
     [switch]$Rebuild
@@ -63,7 +71,12 @@ $sourceRun = Join-Path $root "Training\results\$RunId"
 if (-not (Test-Path -LiteralPath $sourceRun -PathType Container)) {
     throw "Trained run does not exist: $sourceRun"
 }
-foreach ($behavior in @('EvoLifeHerbivore', 'EvoLifePredator')) {
+$requiredBehaviors = switch ($Role) {
+    'herbivore' { @('EvoLifeHerbivore') }
+    'predator' { @('EvoLifePredator') }
+    default { @('EvoLifeHerbivore', 'EvoLifePredator') }
+}
+foreach ($behavior in $requiredBehaviors) {
     $checkpoint = Join-Path $sourceRun "$behavior\checkpoint.pt"
     if (-not (Test-Path -LiteralPath $checkpoint -PathType Leaf)) {
         throw "Final checkpoint is missing: $checkpoint"
@@ -92,16 +105,24 @@ if (Test-Path -LiteralPath $BuildPath -PathType Leaf) {
     }
 }
 if ($Rebuild -or $sourceIsNewer -or -not (Test-Path -LiteralPath $BuildPath -PathType Leaf)) {
-    & (Join-Path $PSScriptRoot 'build_training_environment.ps1') `
-        -UnityPath $UnityPath `
-        -OutputPath $BuildPath
+    $buildArguments = @{ OutputPath = $BuildPath }
+    if (-not [string]::IsNullOrWhiteSpace($UnityPath)) {
+        $buildArguments.UnityPath = $UnityPath
+    }
+    & (Join-Path $PSScriptRoot 'build_training_environment.ps1') @buildArguments
 }
 if (-not (Test-Path -LiteralPath $BuildPath -PathType Leaf)) {
     throw "Training player does not exist: $BuildPath"
 }
 
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
-    $relativeConfig = if ($SchemaVersion -eq 3) {
+    # Unity constructs both Agent components before CreatureBrain applies the
+    # role-specific scripted opponent. ML-Agents therefore needs definitions for
+    # both registered behavior names even though only one role owns applied actions.
+    $relativeConfig = if ($SchemaVersion -ge 4) {
+        'Training\configs\retrain_v4\evaluation.yaml'
+    }
+    elseif ($SchemaVersion -eq 3) {
         'Training\configs\imitation\combined.yaml'
     }
     else {
@@ -125,6 +146,22 @@ New-Item -ItemType Directory -Path $evaluationResults -Force | Out-Null
 # ML-Agents resumes by run ID. Use a private copy so inference cannot alter the
 # original checkpoints, event files, or configuration from the completed run.
 Copy-Item -LiteralPath $sourceRun -Destination $stagedRun -Recurse -Force
+if ($Role -ne 'combined') {
+    $opponentRun = Join-Path $root "Training\results\$OpponentRunId"
+    if (-not (Test-Path -LiteralPath $opponentRun -PathType Container)) {
+        throw "Opponent checkpoint run does not exist: $opponentRun"
+    }
+    foreach ($behavior in @('EvoLifeHerbivore', 'EvoLifePredator')) {
+        $stagedBehavior = Join-Path $stagedRun $behavior
+        if (-not (Test-Path -LiteralPath $stagedBehavior -PathType Container)) {
+            $opponentBehavior = Join-Path $opponentRun $behavior
+            if (-not (Test-Path -LiteralPath (Join-Path $opponentBehavior 'checkpoint.pt') -PathType Leaf)) {
+                throw "Opponent checkpoint is missing: $opponentBehavior"
+            }
+            Copy-Item -LiteralPath $opponentBehavior -Destination $stagedBehavior -Recurse -Force
+        }
+    }
+}
 
 $jsonPath = Join-Path $evaluationDirectory 'result.json'
 $screenshotPath = Join-Path $evaluationDirectory 'screenshot.png'
@@ -136,6 +173,7 @@ $arguments = @(
     "--run-id=$RunId",
     "--results-dir=$evaluationResults",
     '--num-envs=1',
+    "--base-port=$BasePort",
     "--seed=$Seed",
     "--time-scale=$TimeScale",
     '--resume',
@@ -153,18 +191,27 @@ if ($Visual) {
 else {
     $arguments += '--no-graphics'
 }
+$resolvedHerbivoreModelId = if (-not [string]::IsNullOrWhiteSpace($HerbivoreModelId)) {
+    $HerbivoreModelId
+} elseif ($Role -eq 'predator') { 'scripted-baseline' } else { $RunId }
+$resolvedPredatorModelId = if (-not [string]::IsNullOrWhiteSpace($PredatorModelId)) {
+    $PredatorModelId
+} elseif ($Role -eq 'herbivore') { 'scripted-baseline' } else { $RunId }
 $arguments += @(
     '--env-args',
     "--evolife-stage=$Stage",
-    '--evolife-focus=combined',
+    "--evolife-focus=$Role",
     "--evolife-seed=$Seed",
     "--evolife-schema-version=$SchemaVersion",
     '--evolife-external-evaluation=true',
     "--evolife-evaluation-seconds=$SimulationSeconds",
     "--evolife-time-scale=$TimeScale",
     "--evolife-production-world=$($ProductionWorld.IsPresent -or $Visual.IsPresent)",
+    "--evolife-full-load-benchmark=$($FullLoadBenchmark.IsPresent.ToString().ToLowerInvariant())",
     "--evolife-season-seconds=$SeasonSeconds",
     "--evolife-model-id=$RunId",
+    "--evolife-herbivore-model-id=$resolvedHerbivoreModelId",
+    "--evolife-predator-model-id=$resolvedPredatorModelId",
     "--evolife-output=$jsonPath"
 )
 if ($Visual) {
@@ -252,10 +299,12 @@ foreach ($descendantId in $descendantIds) {
 # has already exited. Preserve Python processes that existed before this evaluation
 # (for example the dashboard), and remove only new workers from this conda environment.
 Get-Process -Name 'python' -ErrorAction SilentlyContinue | ForEach-Object {
-    if ($_.Path -and
-        $_.Path.StartsWith($EnvironmentPath, [System.StringComparison]::OrdinalIgnoreCase) -and
-        -not $preexistingTrainingPythonIds.Contains($_.Id)) {
-        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+    $candidateId = $_.Id
+    try { $candidatePath = $_.Path } catch { $candidatePath = $null }
+    if (-not [string]::IsNullOrWhiteSpace($candidatePath) -and
+        $candidatePath.StartsWith($EnvironmentPath, [System.StringComparison]::OrdinalIgnoreCase) -and
+        -not $preexistingTrainingPythonIds.Contains($candidateId)) {
+        Stop-Process -Id $candidateId -Force -ErrorAction SilentlyContinue
     }
 }
 $playerName = [System.IO.Path]::GetFileNameWithoutExtension($BuildPath)

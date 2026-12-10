@@ -21,7 +21,6 @@ namespace EvoLife.Environment
         [SerializeField] float temperatureDelta;
         [SerializeField] int predatorSpawnCount;
         [SerializeField] int predatorRemoveCount;
-        [SerializeField] BiomeKind[] affectedBiomes;
 
         public EnvironmentalEventKind Kind
         {
@@ -89,21 +88,8 @@ namespace EvoLife.Environment
             set => predatorRemoveCount = Mathf.Max(0, value);
         }
 
-        public BiomeKind[] AffectedBiomes
-        {
-            get => affectedBiomes;
-            set => affectedBiomes = value;
-        }
-
         public EnvironmentalEventDefinition Clone()
         {
-            BiomeKind[] biomes = null;
-            if (affectedBiomes != null && affectedBiomes.Length > 0)
-            {
-                biomes = new BiomeKind[affectedBiomes.Length];
-                Array.Copy(affectedBiomes, biomes, affectedBiomes.Length);
-            }
-
             return new EnvironmentalEventDefinition
             {
                 Kind = kind,
@@ -116,8 +102,7 @@ namespace EvoLife.Environment
                 DamagePerSecond = damagePerSecond,
                 TemperatureDelta = temperatureDelta,
                 PredatorSpawnCount = predatorSpawnCount,
-                PredatorRemoveCount = predatorRemoveCount,
-                AffectedBiomes = biomes
+                PredatorRemoveCount = predatorRemoveCount
             };
         }
 
@@ -138,7 +123,7 @@ namespace EvoLife.Environment
                     return new EnvironmentalEventDefinition
                     {
                         Kind = eventKind,
-                        DurationSeconds = 8f,
+                        DurationSeconds = 24f,
                         PlantRegenMultiplier = 0.5f,
                         PlantDepletionFraction = 0.7f,
                         DamagePulse = 40f,

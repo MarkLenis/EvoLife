@@ -40,25 +40,25 @@ namespace EvoLife.Presentation
             switch (applied)
             {
                 case SeasonKind.Spring:
-                    lushness = 1.15f;
-                    ambient = new Color(0.56f, 0.66f, 0.70f);
+                    lushness = 1.22f;
+                    ambient = new Color(0.54f, 0.70f, 0.66f);
                     break;
                 case SeasonKind.Summer:
-                    lushness = 1f;
-                    sunlight = new Color(1f, 0.91f, 0.75f);
-                    intensity = 1.25f;
+                    lushness = 1.05f;
+                    sunlight = new Color(1f, 0.88f, 0.68f);
+                    intensity = 1.32f;
                     break;
                 case SeasonKind.Autumn:
-                    lushness = 0.72f;
-                    ambient = new Color(0.62f, 0.54f, 0.48f);
-                    sunlight = new Color(1f, 0.72f, 0.48f);
-                    intensity = 1.05f;
+                    lushness = 0.58f;
+                    ambient = new Color(0.68f, 0.48f, 0.40f);
+                    sunlight = new Color(1f, 0.62f, 0.36f);
+                    intensity = 1.12f;
                     break;
                 case SeasonKind.Winter:
-                    lushness = 0.42f;
-                    ambient = new Color(0.58f, 0.64f, 0.72f);
-                    sunlight = new Color(0.78f, 0.87f, 1f);
-                    intensity = 0.82f;
+                    lushness = 0.32f;
+                    ambient = new Color(0.62f, 0.70f, 0.82f);
+                    sunlight = new Color(0.72f, 0.84f, 1f);
+                    intensity = 0.72f;
                     break;
             }
             ground?.SetSeasonLushness(lushness);
@@ -89,23 +89,23 @@ namespace EvoLife.Presentation
                 case SeasonKind.Spring:
                     main.startColor = new Color(0.78f, 1f, 0.48f, 0.65f);
                     main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
-                    emission.rateOverTime = 20f;
+                    emission.rateOverTime = 28f;
                     break;
                 case SeasonKind.Summer:
                     main.startColor = new Color(1f, 0.86f, 0.22f, 0.62f);
                     main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-                    emission.rateOverTime = 12f;
+                    emission.rateOverTime = 16f;
                     break;
                 case SeasonKind.Autumn:
                     main.startColor = new ParticleSystem.MinMaxGradient(
                         new Color(1f, 0.32f, 0.06f, 0.8f), new Color(0.72f, 0.52f, 0.08f, 0.8f));
                     main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.28f);
-                    emission.rateOverTime = 26f;
+                    emission.rateOverTime = 34f;
                     break;
                 case SeasonKind.Winter:
                     main.startColor = new Color(0.9f, 0.96f, 1f, 0.82f);
                     main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.20f);
-                    emission.rateOverTime = 38f;
+                    emission.rateOverTime = 48f;
                     break;
             }
 

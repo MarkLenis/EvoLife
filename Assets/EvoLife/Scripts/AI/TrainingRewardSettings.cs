@@ -10,27 +10,43 @@ namespace EvoLife.AI
     [Serializable]
     public sealed class TrainingRewardSettings
     {
-        [SerializeField] float aliveReward = 0.001f;
+        // Training requests a decision every five fixed steps (roughly ten times/s).
+        // Rate-like values below are therefore expressed per decision.
+        [SerializeField] float aliveReward = 0.0001f;
         [SerializeField] float deathPenalty = -1f;
         [SerializeField] float hungerReliefScale = 0.4f;
         [SerializeField] float thirstReliefScale = 0.4f;
         [SerializeField] float healthLossScale = 0.2f;
-        [SerializeField] float energyMaintenanceScale = 0.0005f;
-        [SerializeField] float criticalNeedPenalty = 0.004f;
+        [SerializeField] float energyMaintenanceScale = 0f;
+        [SerializeField] float criticalNeedPenalty = 0.001f;
         [SerializeField] float criticalNeedThreshold = 0.85f;
         [SerializeField] float successfulEatReward = 0.03f;
         [SerializeField] float successfulDrinkReward = 0.03f;
-        [SerializeField] float successfulAttackReward = 0.05f;
+        [SerializeField] float successfulAttackReward = 0.15f;
         [SerializeField] float predatorKillReward = 1f;
-        [SerializeField] float goalProgressScale = 0.01f;
-        [SerializeField] float waterViolationPenalty = 0.02f;
-        [SerializeField] float stuckPenalty = 0.01f;
+        [SerializeField] float goalProgressScale = 0.006f;
+        [SerializeField] float waterViolationPenalty = 0.002f;
+        [SerializeField] float stuckPenalty = 0.001f;
         [SerializeField] float steeringJitterScale = 0.001f;
-        [SerializeField] float healthySpacingReward = 0.0008f;
-        [SerializeField] float crowdingPenalty = 0.008f;
+        [SerializeField] float healthySpacingReward = 0.0001f;
+        [SerializeField] float crowdingPenalty = 0.0008f;
         [SerializeField] float fleeProgressScale = 0.015f;
         [SerializeField] float migrationArrivalReward = 0.15f;
-        [SerializeField] float huntPhaseTransitionReward = 0.03f;
+        [SerializeField] float huntPhaseTransitionReward = 0.04f;
+        [SerializeField] float stalkProgressScale = 0.008f;
+        [SerializeField] float chaseProgressScale = 0.012f;
+        [SerializeField] float firstCarcassFeedReward = 0.08f;
+        [SerializeField] float escapeCompletionReward = 0.15f;
+        [SerializeField] float fleeRecoveryReward = 0.05f;
+        [SerializeField] float herdRejoinProgressScale = 0.006f;
+        [SerializeField] float denseRewardCapPerDecision = 0.0025f;
+        [SerializeField] float sleepRawActionPenaltyScale = 0.0005f;
+        [SerializeField] float chaseEffortPenalty = 0.0002f;
+        [SerializeField] float chaseNoProgressPenalty = 0.0006f;
+        [SerializeField] float hardSafetyPenalty = 0.0015f;
+        [SerializeField] float escapeHeadingReward = 0.0012f;
+        [SerializeField] float huntHeadingReward = 0.0015f;
+        [SerializeField] float huntRecoveryReliancePenalty = 0.0012f;
 
         public float AliveReward
         {
@@ -113,6 +129,20 @@ namespace EvoLife.AI
         public float FleeProgressScale => fleeProgressScale;
         public float MigrationArrivalReward => migrationArrivalReward;
         public float HuntPhaseTransitionReward => huntPhaseTransitionReward;
+        public float StalkProgressScale => stalkProgressScale;
+        public float ChaseProgressScale => chaseProgressScale;
+        public float FirstCarcassFeedReward => firstCarcassFeedReward;
+        public float EscapeCompletionReward => escapeCompletionReward;
+        public float FleeRecoveryReward => fleeRecoveryReward;
+        public float HerdRejoinProgressScale => herdRejoinProgressScale;
+        public float DenseRewardCapPerDecision => denseRewardCapPerDecision;
+        public float SleepRawActionPenaltyScale => sleepRawActionPenaltyScale;
+        public float ChaseEffortPenalty => chaseEffortPenalty;
+        public float ChaseNoProgressPenalty => chaseNoProgressPenalty;
+        public float HardSafetyPenalty => hardSafetyPenalty;
+        public float EscapeHeadingReward => escapeHeadingReward;
+        public float HuntHeadingReward => huntHeadingReward;
+        public float HuntRecoveryReliancePenalty => huntRecoveryReliancePenalty;
 
         public float InteractionReward(int interaction, bool succeeded, bool killedTarget)
         {

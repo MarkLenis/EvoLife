@@ -3,11 +3,13 @@
   "rootNamespace": "EvoLife.EditorTools",
   "references": [
     "EvoLife.Common",
+    "EvoLife.AI",
     "EvoLife.Environment",
     "EvoLife.Presentation",
     "EvoLife.Simulation",
     "EvoLife.Training",
-    "Unity.RenderPipelines.Universal.Runtime"
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.InferenceEngine"
   ],
   "includePlatforms": [
     "Editor"

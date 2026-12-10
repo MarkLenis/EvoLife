@@ -17,7 +17,7 @@ Related: [PERFORMANCE.md](PERFORMANCE.md), [ENVIRONMENT.md](ENVIRONMENT.md), [EN
 
 The demo starts with a five-chapter, 5–8 minute guided view: ecosystem overview, animal decisions, lineage variation, wildfire/recovery experiment, and a run summary. It uses the live simulation and only changes camera, selection, speed, and existing event commands. **Sandbox** restores the complete ecosystem lab and manual camera immediately.
 
-Demo navigation polish is intentionally presentation-only. `PresentationDemoBootstrap` enables obstacle sweep-and-slide, soft animal separation, and deterministic prey escape-route assistance after policy output. Training scenes keep these options disabled, and the ML-Agents observation/action schemas are unchanged.
+Presentation, comparison, and evaluation use the same ecological planner, reservations, spatial separation, and navigation rules. Hidden demo-only escape steering and animal separation are disabled; Showcase changes cameras and time only.
 
 ## What the demo communicates
 
@@ -65,6 +65,14 @@ Creature root          simulation + AI + collider live here
 
 `CreaturePresentationFactory` builds this at runtime for the demo. Checked-in prefabs under `Assets/EvoLife/Prefabs/Creatures/` are the same contract for manual assignment.
 
+For the final same-seed 600-second policy matrix, first build `Build/PresentationPolish/EvoLifeDemo.exe`, then run:
+
+```powershell
+& .\Training\scripts\evaluate_presentation_policies.ps1
+```
+
+The evaluator runs scripted and PPO sequentially for seeds 41–50 and writes a versioned JSON report plus per-seed logs under `Training/evaluation/`. On the presentation laptop this is a long-running acceptance job; do not parallelize full-density runs because CPU contention changes wall-clock behavior and invalidates performance measurements. A soak pass is necessary but does not by itself promote PPO—the survival, need-satisfaction, tactical, crowding, invalid-interaction, and planner-intervention gates still apply.
+
 Do not put locomotion or vitals on visual children. Swap meshes under `Visual/` without touching the root.
 If the generated catalog is unavailable, `CreaturePresentation` falls back to the
 original primitive silhouettes so simulation scenes remain functional.
@@ -105,10 +113,45 @@ low-poly form or requiring per-object materials. See
 
 - Plants stay in place when depleted. Foliage scale/tint shows remaining / capacity.
 - Regenerated plants are the same GameObjects.
-- Water is a flat stylized disc. It does not replace drinking (`IResourceNode.TryConsume`).
+- Water is a stylized pond: concentric mud / shore / shallows / open-water discs plus reeds,
+  bank stones and drifting lilypads. Purely visual - it does not replace drinking
+  (`IResourceNode.TryConsume`), and only the trigger `SphereCollider` on the root exists.
 - Visual mesh colliders are stripped so plants/water do not block movement.
 
 Selection raycasts against plant/water triggers should use `QueryTriggerInteraction.Collide` (Agent 10).
+
+## World relief and ambience
+
+The playable world stays **exactly flat**. `DemoTerrainProfile.Height` returns zero inside
+`FlatRadius` (82) — well outside `EcosystemWorldLayout.PlayableRadius` (72) and the widest biome
+lobe envelope (~80.5) — so creature placement, the planar ground collider, navigation, and every
+ecological contract still see the plane they were written against.
+
+Beyond that radius the same function raises a decorative foothill ring that frames the valley:
+
+| Layer | Radius | Owner |
+|-------|--------|-------|
+| Flat playable plate | 0 – 82 | `BiomeGroundPresenter` discs, unchanged |
+| Wooded foothills | 82 – 152 (crest ~117) | `Ground_ValleyRim`, one vertex-coloured mesh |
+| Mountain wall + peaks | 126 – 210 | `DemoWorldDecor.BuildMountainBasin` |
+| Far apron | 152 – 280 | outer rings of the same rim mesh |
+
+The rim mesh carries its grass / dry-scrub / scree / rock ramp in **vertex colour**, sampled from
+height rather than radius so saddles stay green and only crests go bare. Decorative props out
+there (`CreateMountainPeak`, the rim tree and scrub scatters, the ring mesh rows) are lifted by
+`DemoTerrainProfile.Height` so nothing floats or sinks, and the tree scatter is cut at a
+timberline so the ridge keeps a readable silhouette.
+
+Ambient motion, all presentation-only and none of it a simulation entity:
+
+- **Foliage wind** — `_WindStrength` on `EvoLife/StylizedColor` and `EvoLife/StylizedImported`
+  bends vertices by object-space height, phased from the instance origin. It defaults to **0**, so
+  animals sharing those shaders never sway. `InstancedVegetationRenderer.Add` takes a `wind`
+  argument and caches one runtime material copy per (source, strength) pair, which leaves
+  checked-in material assets untouched in the Editor and keeps one batch per pair.
+- **`AmbientWildlifePresenter`** — two instanced bird skeins at different radii and altitudes.
+- **`AmbientMotePresenter`** — pollen by day, fireflies at night, emitted just ahead of the camera
+  in world space and faded out as the camera climbs so the overview map stays clean.
 
 ## Day / night lighting
 
@@ -136,13 +179,23 @@ Toggle `enableEffects` off for cheap runs. Effects are presentation-only.
 
 ## ShaderGraph / materials
 
-The project uses the **Built-in** render pipeline (no URP/HDRP in `Packages/manifest.json`). Shader Graph was **not** added, because that would force a pipeline conversion.
+The project uses **URP 17** with linear color, HDR, 4× MSAA, two shadow cascades, soft shadows, lightweight SSAO, and a restrained runtime color/bloom volume. Stylized shaders provide forward and ShadowCaster passes.
 
 Instead:
 
-- `Assets/EvoLife/Shaders/EvoLifeStylizedColor.shader` — opaque instanced color
+- `Assets/EvoLife/Shaders/EvoLifeStylizedColor.shader` — opaque instanced color, optional foliage wind
+- `Assets/EvoLife/Shaders/EvoLifeStylizedImported.shader` — same, for the Quaternius meshes
 - `Assets/EvoLife/Shaders/EvoLifeStylizedWater.shader` — transparent vertex wave, no grab-pass
+- `Assets/EvoLife/Shaders/EvoLifeStylizedTerrain.shader` — vertex-coloured surface for the foothill
+  ring and mountain skirt. Hard toon steps draw visible contour rings across a slope that large, so
+  it quantizes far less than the prop shaders, and its `_AmbientBoost` is matched to the flat-ground
+  shader so the two do not seam where they meet.
 - Fallback: `Unlit/Color` / `Standard` via `Shader.Find`
+
+A shader used only at runtime needs a material asset under `Assets/EvoLife/Resources/Presentation/`
+(`StylizedTerrain.mat`, `EvoLifeSkybox.mat`, `CreatureContactShadow.mat`). Player builds strip
+shaders that nothing references, and `Shader.Find` then falls through to a fallback **silently** —
+which is how the terrain ramp first shipped as flat white. Load the material, not the shader name.
 - Shared materials in `Assets/EvoLife/Materials/` and `PresentationMaterials` (assign `sharedMaterial`, never `renderer.material`)
 
 Simulation remains functional if shaders fail to import.
@@ -162,6 +215,36 @@ Hooks in `EvoLifeDemo.unity`:
 Shared files Presentation avoided so UI can own them:
 
 - `Assets/EvoLife/Scripts/UI/` (including `SimulationHud`, camera, selection, inspector, dashboard, debug overlay)
+
+## Behavior monitoring
+
+The standalone demo includes a read-only behavior monitor:
+
+- **F4** toggles live deer/wolf time budgets, current prone/bed-seeking counts, sleep completion and interruption, pack cohesion, the active hunt funnel, attacks, kills, arbitration authority, and interaction failures.
+- **F5** exports a versioned JSON summary plus a per-simulated-second CSV timeline under `Application.persistentDataPath/BehaviorAudits`.
+- Selecting an animal shows sleep phase, bout kind, bed position, remaining time and interruption reason, plus herd/pack identity, nearby groupmates, and group-center distance. AI inspection adds a selected-only `Z` cue; the overview remains uncluttered.
+
+Sleeping is planner-owned. Wolves use two four-member presentation packs and regroup at
+pack beds; deer form loose sleeping cohorts with rotating sentinels. Generated Animator
+controllers use `LieDown -> SleepLoop -> Wake`, and the visible model is posed without
+moving the simulation root, collider, or navigation authority. Death always interrupts
+sleep and remains terminal.
+
+For reproducible headless evidence, add:
+
+```text
+-evolifeSoakDays 1 -evolifeSoakScale 20 -evolifeBehaviorReport <absolute-report.json>
+```
+
+The matching CSV uses the same path with a `.csv` extension. Monitoring is observational only and never changes policy inputs, rewards, or actions.
+
+Aggregate multiple JSON reports into a comparison table and optional CSV:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Training\scripts\summarize_behavior_audits.ps1 `
+  -Pattern 'final-*.json' `
+  -OutputCsv .\Logs\BehaviorAudits\final-summary.csv
+```
 
 ## Manual Unity inspection
 

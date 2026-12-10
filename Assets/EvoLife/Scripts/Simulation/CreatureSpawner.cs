@@ -115,6 +115,7 @@ namespace EvoLife.Simulation
             }
 
             var instance = Instantiate(prefab, position, Quaternion.identity);
+            instance.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
             SimulationLayers.Apply(instance, SimulationLayers.Creature);
             var parent = role == CreatureRole.Predator ? predatorRoot : herbivoreRoot;
             if (parent != null)

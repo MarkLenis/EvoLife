@@ -10,7 +10,7 @@ Related documents: [AI_ML_AGENTS.md](AI_ML_AGENTS.md),
 |---|---|
 | Prey behavior | `EvoLifeHerbivore` |
 | Predator behavior | `EvoLifePredator` |
-| Observations | `CreatureObservationSchema` v2, 31 floats |
+| Observations | `CreatureObservationSchemaV3`, 72 floats |
 | Actions | 3 continuous plus one discrete branch of size 6 |
 
 Trainer YAML must list exactly the behaviors that use `LearnedPpo` in the player.

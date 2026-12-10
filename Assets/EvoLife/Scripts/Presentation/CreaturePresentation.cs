@@ -9,6 +9,7 @@ namespace EvoLife.Presentation
     /// </summary>
     public sealed class CreaturePresentation : MonoBehaviour
     {
+        public const string ContactShadowName = "ContactShadow";
         [SerializeField] CreatureRole role = CreatureRole.Herbivore;
         [SerializeField] Transform visualRoot;
 
@@ -63,7 +64,34 @@ namespace EvoLife.Presentation
             }
 
             BodyColor = PresentationPalette.ForRole(role);
+            EnsureContactShadow(transform, role);
             HasVisuals = true;
+        }
+
+        public static GameObject EnsureContactShadow(Transform owner, CreatureRole creatureRole, bool carcass = false)
+        {
+            if (owner == null) return null;
+            var existing = owner.Find(ContactShadowName);
+            if (existing != null) return existing.gameObject;
+
+            var shadow = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shadow.name = ContactShadowName;
+            PresentationPrimitives.StripCollider(shadow);
+            shadow.transform.SetParent(owner, false);
+            shadow.transform.localPosition = new Vector3(0f, 0.025f, carcass ? 0f : -0.03f);
+            shadow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var size = creatureRole == CreatureRole.Predator
+                ? new Vector3(1.25f, 0.62f, 1f)
+                : new Vector3(1.45f, 0.72f, 1f);
+            if (carcass) size = new Vector3(size.x * 1.18f, size.y * 1.35f, 1f);
+            shadow.transform.localScale = size;
+            var renderer = shadow.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = PresentationMaterials.ContactShadow;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            return shadow;
         }
 
         static bool UsesPrimitivePlaceholder(Transform root)

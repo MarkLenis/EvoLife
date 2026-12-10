@@ -23,17 +23,28 @@ namespace EvoLife.Presentation
             typeof(CreatureCapabilityMotor),
             typeof(CreatureBrain),
             typeof(PlanarMoveActionExecutor),
+            typeof(SocialGroupMember),
+            typeof(EcologicalIntentController),
+            typeof(CarcassEmitter),
             typeof(EvoLifeCreatureAgent),
             typeof(CreatureReproductionBridge),
             typeof(Collider),
+            typeof(Rigidbody),
             typeof(CreaturePresentation),
-            typeof(PhenotypeVisual)
+            typeof(CarcassPresentationEmitter),
+            typeof(PhenotypeVisual),
+            typeof(JuvenileVisualGrowth),
+            typeof(JuvenileParentFollowPresenter)
         };
 
         public static GameObject CreateTemplate(CreatureRole role, Transform parent = null)
         {
             var name = role == CreatureRole.Predator ? "Predator" : "Herbivore";
             var root = new GameObject(name);
+            // Configure the observation contract before the first OnEnable. ML-Agents
+            // caches its vector sensor during Agent.LazyInitialize and cannot safely
+            // change a legacy sensor to the presentation contract afterwards.
+            root.SetActive(false);
             if (parent != null)
             {
                 root.transform.SetParent(parent, false);
@@ -48,8 +59,10 @@ namespace EvoLife.Presentation
             root.AddComponent<SocialGroupMember>();
             root.AddComponent<EcologicalIntentController>();
             root.AddComponent<CarcassEmitter>();
-            root.AddComponent<CreatureBrain>();
-            root.AddComponent<EvoLifeCreatureAgent>();
+            var brain = root.AddComponent<CreatureBrain>();
+            var agent = root.AddComponent<EvoLifeCreatureAgent>();
+            brain.SetObservationSchemaVersion(CreatureObservationSchemaV4.Version);
+            agent.SetObservationContractSize(CreatureObservationSchemaV4.Size);
             root.AddComponent<CreatureReproductionBridge>();
 
             SimulationLayers.Apply(root, SimulationLayers.Creature);
@@ -73,6 +86,8 @@ namespace EvoLife.Presentation
             root.AddComponent<CarcassPresentationEmitter>();
             root.AddComponent<PhenotypeVisual>();
             root.AddComponent<JuvenileVisualGrowth>();
+            root.AddComponent<JuvenileParentFollowPresenter>();
+            root.SetActive(true);
             return root;
         }
 

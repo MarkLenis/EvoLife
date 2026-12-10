@@ -10,7 +10,7 @@ Unity Editor is not available in typical cloud agent environments. After pulling
    - `GeneticOperatorsTests` (canonical schema, founder/crossover/mutation, decode, normalization)
    - `PhenotypeCapabilityBridgeTests`
    - `VitalObservationSourceTests` (non-100 hunger/thirst capacities)
-   - `CreatureObservationSchemaTests` / `CompositeObservationSourceTests` (size 31, order, independent herbivore/predator channels, sensor zeros)
+   - observation contract tests (v3 size 72/order plus legacy v2 compatibility)
    - `CreatureProximitySelectionTests` (nearest herbivore does not hide predator)
    - `CreatureActionSchemaTests` (3 continuous + interaction branch, clamp, local forward/turn, invalid no-ops)
    - `TrainingRewardCalculatorTests` (death terminate, relief, critical-need)
@@ -23,7 +23,7 @@ Unity Editor is not available in typical cloud agent environments. After pulling
   - `PopulationTrackerTests`
   - `AnalyticsCollectorTests` (snapshot math, lifetime records, generation aggregates, policy classification, empty-population safety)
   - `DesktopUiPresenterTests` (inspector empty/living/dead, trait order, policy labels, zero ratios, event formatting, speed presets, ring-buffer capacity, selection clear, missing AI debug)
-5. Open `Assets/EvoLife/Scenes/Bootstrap.unity`, add missing component references (`SimulationClock`, `SimulationRunner`, `PopulationTracker`, `CreatureSpawner`, analytics) via the Inspector — the checked-in scene is a minimal placeholder.
+5. Run **EvoLife → Presentation → Repair Tracked Assets**, then verify `Bootstrap` and `UiDebug` contain no missing scripts. They are development smoke scenes, not the training environment.
 6. Open `Assets/EvoLife/Scenes/EvoLifeDemo.unity` and confirm:
    - grassland / forest / wetland / rocky ground colors are distinct
    - plants look like food and shrink/tint when depleted (without destroying the node)

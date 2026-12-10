@@ -26,7 +26,7 @@ namespace EvoLife.AI
         [Tooltip("If enabled, ignore role defaults and use the inline settings below (when no profile is assigned).")]
         [SerializeField] bool useInlineBaselineSettings;
         [SerializeField] ScriptedBaselineSettings baselineSettings = new ScriptedBaselineSettings();
-        [SerializeField, Range(2, 3)] int observationSchemaVersion = 2;
+        [SerializeField, Range(2, 4)] int observationSchemaVersion = 2;
 
         int policySeed;
         bool hasPolicySeed;
@@ -35,7 +35,7 @@ namespace EvoLife.AI
         IEpisodeRewardCalculator rewards;
         ICreaturePolicy policy;
         CreatureControlMode controlMode;
-        readonly float[] ppoObservationScratch = new float[CreatureObservationSchemaV3.Size];
+        readonly float[] ppoObservationScratch = new float[CreatureObservationSchemaV4.Size];
 
         string debugControlMode = "None";
         string debugBehaviorName = "";
@@ -156,7 +156,7 @@ namespace EvoLife.AI
 
         public void SetObservationSchemaVersion(int version)
         {
-            observationSchemaVersion = version >= 3 ? 3 : 2;
+            observationSchemaVersion = Mathf.Clamp(version, 2, 4);
             RebuildObservations();
             ApplyControlMode();
         }
@@ -170,7 +170,7 @@ namespace EvoLife.AI
                 return;
             }
 
-            observations = new GoalConditionedObservationSource(
+            var v3 = new GoalConditionedObservationSource(
                 legacy,
                 transform,
                 GetComponent<EcologicalIntentController>(),
@@ -180,6 +180,14 @@ namespace EvoLife.AI
                 FindFirstObjectByType<SeasonManager>(),
                 FindFirstObjectByType<ResourceManager>(),
                 WorldBoundsState.Radius);
+            observations = observationSchemaVersion >= 4
+                ? new TacticalObservationSourceV4(
+                    v3,
+                    transform,
+                    identity,
+                    GetComponent<SocialGroupMember>(),
+                    GetComponent<EcologicalIntentController>())
+                : v3;
         }
 
         public void SetPolicySeed(int seed)

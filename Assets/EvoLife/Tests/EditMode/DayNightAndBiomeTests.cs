@@ -58,6 +58,40 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void SetNormalizedTimeOfDay_JumpsWithinCurrentDay()
+        {
+            var cycle = new DayNightCycle(dayDurationSeconds: 10f, nightStartNormalized: 0.5f);
+            cycle.Tick(3f);
+            cycle.SetNormalizedTimeOfDay(0.9f);
+
+            Assert.AreEqual(0.9f, cycle.NormalizedTimeOfDay, 0.0001f);
+            Assert.AreEqual(1, cycle.DayNumber);
+        }
+
+        [Test]
+        public void DayNightManager_JumpToDawnAndDusk()
+        {
+            var go = new GameObject("DayNight");
+            try
+            {
+                var manager = go.AddComponent<DayNightManager>();
+                manager.Configure(20f, nightStart: 0.5f);
+                manager.Tick(12f);
+                manager.JumpToDawn();
+                Assert.AreEqual(0f, manager.NormalizedTimeOfDay, 0.0001f);
+                Assert.IsTrue(manager.IsDay);
+
+                manager.JumpToDusk();
+                Assert.IsTrue(manager.NormalizedTimeOfDay >= 0.45f);
+                Assert.IsTrue(manager.IsDay);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
         public void DayNightManager_MatchesCycleAndDoesNotUseWallClock()
         {
             var go = new GameObject("DayNight");

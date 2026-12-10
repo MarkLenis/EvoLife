@@ -4,6 +4,7 @@ using System.Text;
 using UnityEngine;
 using EvoLife.Common;
 using EvoLife.AI;
+using EvoLife.Creatures;
 using EvoLife.Environment;
 using EvoLife.Simulation;
 
@@ -30,6 +31,9 @@ namespace EvoLife.Presentation
         int peakHerbivores;
         int peakPredators;
         int peakStuck;
+        int predatorSamples;
+        int predatorRestSamples;
+        int predatorHuntSamples;
         int initialBirths = -1;
         bool started;
         bool capViolation;
@@ -37,6 +41,7 @@ namespace EvoLife.Presentation
         bool catalogMismatch;
         float requestedTimeScale = 20f;
         float initializationDeadline;
+        BehaviorTelemetryMonitor behaviorMonitor;
 
         public void Configure(
             int randomSeed,
@@ -65,6 +70,7 @@ namespace EvoLife.Presentation
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             CreatureInteractionTelemetry.Reset();
+            behaviorMonitor = GetComponent<BehaviorTelemetryMonitor>();
             Debug.Log("EVOLIFE_SOAK_START seed=" + seed + " days=" + days
                 + " target_seconds=" + targetSeconds.ToString("0", CultureInfo.InvariantCulture));
         }
@@ -112,6 +118,7 @@ namespace EvoLife.Presentation
             if (now >= nextProgress)
             {
                 var dayLength = dayNight != null ? dayNight.DayDurationSeconds : 120f;
+                var behavior = behaviorMonitor != null ? behaviorMonitor.CaptureReport() : null;
                 Debug.Log("EVOLIFE_SOAK_PROGRESS seed=" + seed
                     + " day=" + Mathf.FloorToInt(now / Mathf.Max(1f, dayLength))
                     + " prey=" + population.HerbivoreCount
@@ -121,7 +128,11 @@ namespace EvoLife.Presentation
                     + " drinks=" + (CreatureInteractionTelemetry.HerbivoreDrinks
                         + CreatureInteractionTelemetry.PredatorDrinks)
                     + " attacks=" + CreatureInteractionTelemetry.PredatorAttacks
-                    + " kills=" + CreatureInteractionTelemetry.PredatorKills);
+                    + " kills=" + CreatureInteractionTelemetry.PredatorKills
+                    + " deer_sleep=" + FormatFraction(behavior?.herbivores?.scheduled_sleep_fraction ?? 0f)
+                    + " wolf_sleep=" + FormatFraction(behavior?.predators?.scheduled_sleep_fraction ?? 0f)
+                    + " wolf_hunt=" + FormatHuntFraction(behavior?.predators)
+                    + " pack_participation=" + FormatFraction(behavior?.mean_pack_hunt_participation ?? 0f));
                 nextProgress += dayLength;
             }
 
@@ -149,6 +160,16 @@ namespace EvoLife.Presentation
                 }
                 var intent = animal.GetComponent<IReadOnlyAnimalIntent>();
                 if (intent != null) observedIntents.Add(intent.Intent);
+                var identity = animal.GetComponent<CreatureIdentity>();
+                if (intent != null && identity != null && identity.Role == CreatureRole.Predator)
+                {
+                    predatorSamples++;
+                    if (intent.Intent == AnimalIntentKind.Rest) predatorRestSamples++;
+                    if (intent.Intent == AnimalIntentKind.Stalk
+                        || intent.Intent == AnimalIntentKind.Chase
+                        || intent.Intent == AnimalIntentKind.Attack)
+                        predatorHuntSamples++;
+                }
                 var locomotion = animal.GetComponent<ILocomotionTelemetry>();
                 if (locomotion != null && locomotion.IsStuck) stuck++;
             }
@@ -200,6 +221,18 @@ namespace EvoLife.Presentation
             text.Append(" predator_drinks=").Append(CreatureInteractionTelemetry.PredatorDrinks);
             text.Append(" attacks=").Append(CreatureInteractionTelemetry.PredatorAttacks);
             text.Append(" kills=").Append(CreatureInteractionTelemetry.PredatorKills);
+            var restFraction = predatorSamples > 0 ? predatorRestSamples / (float)predatorSamples : 0f;
+            var huntFraction = predatorSamples > 0 ? predatorHuntSamples / (float)predatorSamples : 0f;
+            text.Append(" predator_rest_fraction=").Append(restFraction.ToString("0.000", CultureInfo.InvariantCulture));
+            text.Append(" predator_hunt_fraction=").Append(huntFraction.ToString("0.000", CultureInfo.InvariantCulture));
+            if (behaviorMonitor != null)
+            {
+                var behavior = behaviorMonitor.CaptureReport();
+                text.Append(" deer_sleep_fraction=").Append(FormatFraction(behavior.herbivores.scheduled_sleep_fraction));
+                text.Append(" wolf_sleep_fraction=").Append(FormatFraction(behavior.predators.scheduled_sleep_fraction));
+                text.Append(" pack_hunt_starts=").Append(behavior.pack_hunt_starts);
+                text.Append(" pack_hunt_participation=").Append(FormatFraction(behavior.mean_pack_hunt_participation));
+            }
             text.Append(" causes=");
             var firstCause = true;
             foreach (var pair in lifecycle.DeathsByCause)
@@ -212,5 +245,23 @@ namespace EvoLife.Presentation
             Debug.Log(text.ToString());
             Application.Quit(passed ? 0 : 2);
         }
+
+        static string FormatHuntFraction(BehaviorRoleSummary role)
+        {
+            if (role?.intents == null) return "0.000";
+            var total = 0f;
+            for (var i = 0; i < role.intents.Length; i++)
+            {
+                var metric = role.intents[i];
+                if (metric != null && (metric.intent == AnimalIntentKind.Stalk.ToString()
+                    || metric.intent == AnimalIntentKind.Chase.ToString()
+                    || metric.intent == AnimalIntentKind.Attack.ToString()))
+                    total += metric.fraction;
+            }
+            return FormatFraction(total);
+        }
+
+        static string FormatFraction(float value) =>
+            value.ToString("0.000", CultureInfo.InvariantCulture);
     }
 }
