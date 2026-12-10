@@ -39,7 +39,7 @@ Supporting trees:
 | Path | Role |
 |------|------|
 | `Assets/EvoLife/Prefabs/` | Creature / environment / UI prefabs |
-| `Assets/EvoLife/Materials/` | Stylized demo materials (Built-in RP) |
+| `Assets/EvoLife/Materials/` | Stylized URP demo materials |
 | `Assets/EvoLife/Shaders/` | Lightweight stylized color/water shaders |
 | `Assets/EvoLife/ScriptableObjects/` | Species, simulation, environment data assets |
 | `Assets/EvoLife/Scenes/` | `Bootstrap` (lightweight) and `EvoLifeDemo` (presentation) |
@@ -129,7 +129,7 @@ Avoid “god managers.” `SimulationRunner` only fans out ticks; it must not ac
 | `IObservationSource` / `IActionExecutor` / `IRewardCalculator` | AI | RL plumbing |
 | `ICreaturePolicy` | AI | Scripted vs PPO step API (`ScriptedBaselinePolicy` heuristic, `EvoLifeCreatureAgent` / `PpoPolicyAdapter`) |
 | `EvoLifeCreatureAgent` | AI | ML-Agents Agent bridge (`EvoLifeHerbivore` / `EvoLifePredator`) |
-| `CreatureObservationSchema` | AI | Documented observation size/order (v2, size 31) |
+| `CreatureObservationSchemaV3` | AI | Recurrent presentation/training observation order (v3, size 72) |
 | `IStatisticCollector` | Analytics | Snapshot production |
 | `IReadOnlyCreatureAiDebug` / `IReadOnlyCreatureActivity` / `ISimulationClockControl` / `IEnvironmentalEventCommands` / `ILiveCreatureCatalog` | Common | Desktop inspector, overlay, pause/speed, manual event trigger, live creature copy |
 | `DesktopDebugUi` / `DesktopCameraController` / `CreatureInspectorPresenter` | UI | Observe-only desktop tools; see [UI_DEBUG.md](UI_DEBUG.md) |
@@ -193,7 +193,7 @@ Rules:
 - Observations may include `GeneticObservationProvider` normalized genes and phenotype-derived sensory range, but **do not** mutate genomes.
 - Hunger/thirst observations must use `IReadOnlyVitalState.MaxHunger` / `MaxThirst`, not a hard-coded 100.
 - `PpoPolicyAdapter` is an idle fallback when the Agent or ML-Agents package is missing. It is not a second PPO implementation.
-- Behavior names: `EvoLifeHerbivore` and `EvoLifePredator` (`MlAgentsBehaviorNames`). Observation layout: `CreatureObservationSchema` v2 (size 31). Action layout: `CreatureActionSchema` v2 (3 continuous + discrete interaction branch of size 6). See [AI_ML_AGENTS.md](AI_ML_AGENTS.md).
+- Behavior names: `EvoLifeHerbivore` and `EvoLifePredator`. Presentation/curriculum-v3 observation layout is 72 values; action layout remains 3 continuous actions plus a discrete branch of size 6. The deterministic ecological planner arbitrates both scripted and PPO tactical output.
 
 Training configs live in `Training/configs/*.yaml` and must use those same behavior names.
 
@@ -265,8 +265,8 @@ Default persistence is **SQLite**. See [ANALYTICS.md](ANALYTICS.md) and [Backend
 ## Explicit non-goals (current skeleton)
 
 - Photoreal terrain, character animation, or heavy VFX
-- Shader Graph / URP conversion (Built-in RP + lightweight shaders; see [PRESENTATION.md](PRESENTATION.md))
-- Tuned RL rewards or trained ONNX models
+- Shader Graph migration; the project already uses URP with lightweight handwritten stylized shaders.
+- Claiming PPO superiority before the paired ten-seed acceptance report passes.
 - XR / VR
 - Full evolutionary algorithm research suite (operators are seams only)
 - Desktop camera/inspector/dashboard (owned by the UI/desktop-debug lane, not Presentation)

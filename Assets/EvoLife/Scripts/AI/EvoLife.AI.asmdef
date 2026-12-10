@@ -6,7 +6,8 @@
     "EvoLife.Creatures",
     "EvoLife.Genetics",
     "EvoLife.Environment",
-    "Unity.ML-Agents"
+    "Unity.ML-Agents",
+    "Unity.InferenceEngine"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

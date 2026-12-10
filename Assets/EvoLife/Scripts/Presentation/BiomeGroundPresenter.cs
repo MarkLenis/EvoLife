@@ -16,11 +16,14 @@ namespace EvoLife.Presentation
 
         readonly List<Renderer> groundRenderers = new List<Renderer>();
         readonly List<Color> baseColors = new List<Color>();
+        readonly List<BiomeKind> groundBiomes = new List<BiomeKind>();
+        readonly HashSet<BiomeKind> scorchedBiomes = new HashSet<BiomeKind>();
         MaterialPropertyBlock propertyBlock;
         static readonly int ColorId = Shader.PropertyToID("_Color");
         bool built;
         float seasonLushness = 1f;
         float eventLushness = 1f;
+        float scorchAmount;
 
         public int GroundCount => groundRenderers.Count;
         public float Lushness { get; private set; } = 1f;
@@ -48,10 +51,9 @@ namespace EvoLife.Presentation
             var radius = logicalRadius >= 50f ? EcosystemWorldLayout.VisualRadius : logicalRadius;
             if (logicalRadius >= 50f)
             {
-                CreateMaterialDisc("Ground_ValleyBackdrop", Vector3.zero, radius + 30f,
-                    PresentationMaterials.ValleyBackdrop, new Color(0.17f, 0.30f, 0.18f), -0.14f, 0.025f, 5, 0.5f);
+                CreateValleyRim();
             }
-            CreateNoisyDisc("Ground_Grassland", Vector3.zero, radius, BiomeKind.Grassland, -0.05f, 0.035f);
+            CreateNoisyDisc("Ground_Grassland", Vector3.zero, radius, BiomeKind.Grassland, -0.05f, 0.035f, true);
             if (logicalRadius >= 50f)
             {
                 CreateMeadowVariation();
@@ -86,9 +88,28 @@ namespace EvoLife.Presentation
             ApplyLushness();
         }
 
+        /// <summary>
+        /// Presentation-only scorch. Empty <paramref name="biomes"/> scorches every tracked patch.
+        /// </summary>
+        public void SetScorch(float amount, IReadOnlyList<BiomeKind> biomes)
+        {
+            scorchAmount = amount < 0f ? 0f : amount > 1f ? 1f : amount;
+            scorchedBiomes.Clear();
+            if (biomes != null)
+            {
+                for (var i = 0; i < biomes.Count; i++)
+                {
+                    scorchedBiomes.Add(biomes[i]);
+                }
+            }
+
+            ApplyLushness();
+        }
+
         void ApplyLushness()
         {
             Lushness = Mathf.Clamp(seasonLushness * eventLushness, 0.25f, 1.2f);
+            var scorchAll = scorchedBiomes.Count == 0;
             for (var i = 0; i < groundRenderers.Count; i++)
             {
                 var renderer = groundRenderers[i];
@@ -98,6 +119,12 @@ namespace EvoLife.Presentation
                 }
 
                 var color = Color.Lerp(PresentationPalette.Drought, baseColors[i], Mathf.Clamp01(Lushness));
+                if (scorchAmount > 0.001f
+                    && (scorchAll || scorchedBiomes.Contains(groundBiomes[i])))
+                {
+                    color = Color.Lerp(color, PresentationPalette.Scorch, scorchAmount);
+                }
+
                 var block = PropertyBlock();
                 renderer.GetPropertyBlock(block);
                 block.SetColor(ColorId, color);
@@ -105,10 +132,126 @@ namespace EvoLife.Presentation
             }
         }
 
-        void CreateNoisyDisc(string name, Vector3 center, float radius, BiomeKind kind, float y, float noise)
+
+        /// <summary>
+        /// Rolling foothills that turn the playable plate into a basin. Every vertex inside
+        /// <see cref="DemoTerrainProfile.FlatRadius"/> stays at y=0, so the simulation ground,
+        /// creature placement, and navigation never see relief.
+        /// </summary>
+        void CreateValleyRim()
+        {
+            var go = new GameObject("Ground_ValleyRim");
+            go.transform.SetParent(worldRoot, false);
+            // Sits just above the flat grassland plate it overlaps, so the shared inner
+            // ring cannot z-fight with it.
+            go.transform.position = new Vector3(0f, -0.04f, 0f);
+            SimulationLayers.Apply(go, SimulationLayers.Decor);
+            var filter = go.AddComponent<MeshFilter>();
+            var renderer = go.AddComponent<MeshRenderer>();
+            filter.sharedMesh = BuildRimMesh();
+            renderer.sharedMaterial = PresentationMaterials.Terrain;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+            // White base tint: the ramp lives in vertex colour, and drought still drains it.
+            Track(renderer, Color.white, BiomeKind.Grassland);
+        }
+
+        static readonly float[] RimRings =
+        {
+            78f, 81f, 84f, 87f, 90f, 93f, 96f, 100f, 104f, 108f, 112f,
+            116f, 120f, 124f, 128f, 133f, 138f, 143f, 148f, 152f,
+            162f, 178f, 200f, 235f, 280f
+        };
+
+        static Mesh BuildRimMesh()
+        {
+            const int segments = 132;
+            var rings = RimRings.Length;
+            var vertices = new Vector3[(segments + 1) * rings];
+            var colors = new Color[vertices.Length];
+            for (var s = 0; s <= segments; s++)
+            {
+                var angle = (s % segments) / (float)segments * Mathf.PI * 2f;
+                var direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                for (var r = 0; r < rings; r++)
+                {
+                    var position = direction * RimRings[r];
+                    var height = DemoTerrainProfile.Height(position.x, position.z);
+                    vertices[s * rings + r] = new Vector3(position.x, height, position.z);
+                    colors[s * rings + r] = SlopeColor(height, position);
+                }
+            }
+
+            var triangles = new int[segments * (rings - 1) * 6];
+            var t = 0;
+            for (var s = 0; s < segments; s++)
+            {
+                for (var r = 0; r < rings - 1; r++)
+                {
+                    // Same winding as the mountain ring: upward-facing under Unity's
+                    // left-handed convention, which the culled terrain shader requires.
+                    var a = s * rings + r;
+                    var b = a + rings;
+                    triangles[t++] = a;
+                    triangles[t++] = b + 1;
+                    triangles[t++] = a + 1;
+                    triangles[t++] = a;
+                    triangles[t++] = b;
+                    triangles[t++] = b + 1;
+                }
+            }
+
+            var mesh = new Mesh { name = "ValleyRim" };
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = vertices;
+            mesh.colors = colors;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            WeldSeamNormals(mesh, segments, rings);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>The duplicated wrap column would otherwise show as a hard lit seam,
+        /// because each side only sees half of its neighbouring triangles.</summary>
+        static void WeldSeamNormals(Mesh mesh, int segments, int rings)
+        {
+            var normals = mesh.normals;
+            for (var r = 0; r < rings; r++)
+            {
+                var first = r;
+                var last = segments * rings + r;
+                var averaged = (normals[first] + normals[last]).normalized;
+                normals[first] = averaged;
+                normals[last] = averaged;
+            }
+
+            mesh.normals = normals;
+        }
+
+        /// <summary>Grass at the valley lip, dry scrub on the shoulders, scree and bare rock
+        /// on the crests. Driven by height so saddles stay green and ridges go grey.</summary>
+        static Color SlopeColor(float height, Vector3 position)
+        {
+            var crest = DemoTerrainProfile.CrestFraction(height);
+            Color color;
+            if (crest < 0.32f) color = Color.Lerp(PresentationPalette.Grassland, new Color(0.36f, 0.55f, 0.24f), crest / 0.32f);
+            else if (crest < 0.62f) color = Color.Lerp(new Color(0.36f, 0.55f, 0.24f), new Color(0.42f, 0.52f, 0.26f), (crest - 0.32f) / 0.30f);
+            else if (crest < 0.80f) color = Color.Lerp(new Color(0.42f, 0.52f, 0.26f), new Color(0.47f, 0.44f, 0.28f), (crest - 0.62f) / 0.18f);
+            else if (crest < 0.92f) color = Color.Lerp(new Color(0.47f, 0.44f, 0.28f), new Color(0.45f, 0.43f, 0.40f), (crest - 0.80f) / 0.12f);
+            else color = Color.Lerp(new Color(0.45f, 0.43f, 0.40f), new Color(0.56f, 0.56f, 0.55f), (crest - 0.92f) / 0.08f);
+
+            // Low-amplitude mottle keeps the large facets from reading as flat paint.
+            var mottle = 1f
+                + Mathf.Sin(position.x * 0.21f + position.z * 0.13f) * 0.05f
+                + Mathf.Sin(position.x * 0.07f - position.z * 0.31f) * 0.035f;
+            return new Color(color.r * mottle, color.g * mottle, color.b * mottle, 1f);
+        }
+
+        void CreateNoisyDisc(string name, Vector3 center, float radius, BiomeKind kind, float y, float noise, bool interiorRelief = false)
         {
             CreateMaterialDisc(name, center, radius, PresentationMaterials.ForBiome(kind),
-                PresentationPalette.ForBiome(kind), y, noise, 3, 0f);
+                PresentationPalette.ForBiome(kind), y, noise, 3, 0f, interiorRelief, kind);
         }
 
         void CreateMaterialDisc(
@@ -120,7 +263,9 @@ namespace EvoLife.Presentation
             float y,
             float noise,
             int waves,
-            float phase)
+            float phase,
+            bool interiorRelief = false,
+            BiomeKind biome = BiomeKind.Grassland)
         {
             var go = new GameObject(name);
             go.transform.SetParent(worldRoot, false);
@@ -128,11 +273,17 @@ namespace EvoLife.Presentation
             SimulationLayers.Apply(go, SimulationLayers.Decor);
             var filter = go.AddComponent<MeshFilter>();
             var renderer = go.AddComponent<MeshRenderer>();
-            filter.sharedMesh = BuildRadialMesh(radius, 56, noise, waves, phase);
+            var mesh = BuildRadialMesh(radius, 56, noise, waves, phase);
+            if (interiorRelief)
+            {
+                ApplyInteriorRelief(mesh, center);
+            }
+
+            filter.sharedMesh = mesh;
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            Track(renderer, color);
+            renderer.receiveShadows = true;
+            Track(renderer, color, biome);
         }
 
         void CreateBiomePatches()
@@ -158,12 +309,12 @@ namespace EvoLife.Presentation
                 var phase = i * 1.73f;
                 var prefix = "Ground_" + zone.Kind + "_" + i;
                 var color = PresentationPalette.ForBiome(zone.Kind);
-                CreateMaterialDisc(prefix + "_Transition", zone.Center, zone.Radius * 1.075f,
-                    PresentationMaterials.BiomeEdge(zone.Kind), Color.Lerp(PresentationPalette.Grassland, color, 0.58f),
-                    0.002f + priority, 0.055f, 5, phase);
-                CreateMaterialDisc(prefix, zone.Center, zone.Radius,
+                CreateMaterialDisc(prefix + "_Transition", zone.Center, zone.Radius * 1.16f,
+                    PresentationMaterials.BiomeEdge(zone.Kind), Color.Lerp(PresentationPalette.Grassland, color, 0.48f),
+                    0.001f + priority, 0.07f, 5, phase, false, zone.Kind);
+                CreateMaterialDisc(prefix, zone.Center, zone.Radius * 0.98f,
                     PresentationMaterials.ForBiome(zone.Kind), color,
-                    0.006f + priority, 0.045f, 5, phase + 0.4f);
+                    0.006f + priority, 0.04f, 5, phase + 0.4f, false, zone.Kind);
             }
         }
 
@@ -185,7 +336,7 @@ namespace EvoLife.Presentation
                 var color = light ? new Color(0.59f, 0.76f, 0.32f) : new Color(0.39f, 0.61f, 0.24f);
                 CreateMaterialDisc("MeadowTone_" + i, new Vector3(patch.x, 0f, patch.y), patch.z,
                     light ? PresentationMaterials.MeadowLight : PresentationMaterials.MeadowDark,
-                    color, -0.008f + i * 0.0002f, 0.07f, 4 + i % 3, patch.w);
+                    color, -0.008f + i * 0.0002f, 0.07f, 4 + i % 3, patch.w, false, BiomeKind.Grassland);
             }
         }
 
@@ -204,12 +355,26 @@ namespace EvoLife.Presentation
             {
                 var patch = patches[i];
                 var light = (i & 1) == 0;
-                var color = light ? new Color(0.68f, 0.59f, 0.44f) : new Color(0.37f, 0.34f, 0.30f);
+                var color = light ? new Color(0.68f, 0.59f, 0.44f) : new Color(0.46f, 0.42f, 0.36f);
                 CreateMaterialDisc("RockyGravel_" + i,
                     center + new Vector3(patch.x, 0f, patch.y), patch.z,
                     light ? PresentationMaterials.RockyLight : PresentationMaterials.RockyDark,
-                    color, 0.019f + i * 0.0003f, 0.10f, 5 + i % 2, patch.w);
+                    color, 0.019f + i * 0.0003f, 0.10f, 5 + i % 2, patch.w, false, BiomeKind.Rocky);
             }
+        }
+
+        static void ApplyInteriorRelief(Mesh mesh, Vector3 worldCenter)
+        {
+            var vertices = mesh.vertices;
+            for (var i = 1; i < vertices.Length; i++)
+            {
+                var world = worldCenter + vertices[i];
+                vertices[i] = new Vector3(vertices[i].x, DemoTerrainProfile.InteriorHeight(world.x, world.z), vertices[i].z);
+            }
+
+            mesh.vertices = vertices;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
         }
 
         static Mesh BuildRadialMesh(float radius, int segments, float noise, int waves, float phase)
@@ -328,7 +493,7 @@ namespace EvoLife.Presentation
             filter.sharedMesh = BuildRibbon(points, width);
             renderer.sharedMaterial = PresentationMaterials.Path;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
+            renderer.receiveShadows = true;
         }
 
         static Mesh BuildRibbon(Vector3[] points, float width)
@@ -362,7 +527,7 @@ namespace EvoLife.Presentation
             return mesh;
         }
 
-        void Track(Renderer renderer, Color color)
+        void Track(Renderer renderer, Color color, BiomeKind biome)
         {
             if (renderer == null)
             {
@@ -371,6 +536,7 @@ namespace EvoLife.Presentation
 
             groundRenderers.Add(renderer);
             baseColors.Add(color);
+            groundBiomes.Add(biome);
             var block = PropertyBlock();
             renderer.GetPropertyBlock(block);
             block.SetColor(ColorId, color);
@@ -381,6 +547,7 @@ namespace EvoLife.Presentation
         {
             groundRenderers.Clear();
             baseColors.Clear();
+            groundBiomes.Clear();
             if (worldRoot == null || !built)
             {
                 return;

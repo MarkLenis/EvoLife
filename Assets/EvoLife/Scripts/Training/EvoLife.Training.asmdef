@@ -10,7 +10,8 @@
     "EvoLife.AI",
     "EvoLife.Presentation",
     "EvoLife.UI",
-    "Unity.ML-Agents"
+    "Unity.ML-Agents",
+    "Unity.InferenceEngine"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

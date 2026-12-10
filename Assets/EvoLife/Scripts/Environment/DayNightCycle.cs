@@ -72,5 +72,18 @@ namespace EvoLife.Environment
 
             elapsedSeconds += deltaTimeSeconds;
         }
+
+        /// <summary>Jumps within the current day without advancing the day counter.</summary>
+        public void SetNormalizedTimeOfDay(float normalized)
+        {
+            if (dayDurationSeconds <= 0f)
+            {
+                return;
+            }
+
+            var clamped = normalized < 0f ? 0f : normalized > 1f ? 1f : normalized;
+            var dayIndex = DayNumber - 1;
+            elapsedSeconds = dayIndex * dayDurationSeconds + clamped * dayDurationSeconds;
+        }
     }
 }

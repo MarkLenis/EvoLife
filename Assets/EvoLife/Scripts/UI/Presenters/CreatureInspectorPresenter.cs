@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using EvoLife.Common;
+using UnityEngine;
 
 namespace EvoLife.UI
 {
@@ -21,10 +22,14 @@ namespace EvoLife.UI
         public IEpisodeMetrics Episode;
         public IReadOnlyCreatureActivity Activity;
         public IReadOnlyCreatureAiDebug AiDebug;
+        public IActionArbitrationTelemetry Arbitration;
         public IReadOnlyAnimalIntent Intent;
+        public IReadOnlySleepState Sleep;
+        public ISocialGroupView SocialGroup;
         public IReadOnlyThreatResponse Threat;
         public int? LivingOffspringCount;
         public string ExperimentModelId;
+        public Vector3? WorldPosition;
     }
 
     public sealed class NamedTraitDisplay
@@ -63,9 +68,23 @@ namespace EvoLife.UI
         public string Turn;
         public string SprintOrEffort;
         public string InteractionRequest;
+        public string RawAction;
+        public string AppliedAction;
+        public string PlannerAuthority;
+        public string OverrideReason;
         public string EpisodeReturn;
         public string ScriptedMotive;
         public string EcologicalIntent;
+        public string SleepState;
+        public string SleepBout;
+        public string SleepRemaining;
+        public string SleepBed;
+        public string SleepInterruption;
+        public string SocialGroupId;
+        public string NearbyGroupMembers;
+        public string GroupSize;
+        public string GroupRole;
+        public string GroupCenterDistance;
         public string ThreatResponse;
         public string ThreatDistance;
         public string SummaryText;
@@ -147,10 +166,41 @@ namespace EvoLife.UI
                 InteractionRequest = snapshot.AiDebug != null
                     ? NullToUnavailable(snapshot.AiDebug.InteractionRequest)
                     : Unavailable,
+                RawAction = FormatAction(snapshot.Arbitration, true),
+                AppliedAction = FormatAction(snapshot.Arbitration, false),
+                PlannerAuthority = snapshot.Arbitration != null
+                    ? snapshot.Arbitration.PlannerAuthority.ToString("P0", CultureInfo.InvariantCulture)
+                    : Unavailable,
+                OverrideReason = snapshot.Arbitration != null
+                    ? NullToUnavailable(snapshot.Arbitration.OverrideReason)
+                    : Unavailable,
                 EpisodeReturn = FormatEpisodeReturn(snapshot.Episode),
                 ScriptedMotive = FormatMotive(snapshot.AiDebug),
                 EcologicalIntent = snapshot.Intent != null
                     ? snapshot.Intent.Intent.ToString() : Unavailable,
+                SleepState = snapshot.Sleep != null ? snapshot.Sleep.SleepPhase.ToString() : Unavailable,
+                SleepBout = snapshot.Sleep != null ? snapshot.Sleep.SleepBoutKind.ToString() : Unavailable,
+                SleepRemaining = snapshot.Sleep != null
+                    ? snapshot.Sleep.SleepRemainingSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s"
+                    : Unavailable,
+                SleepBed = snapshot.Sleep != null
+                    ? string.Format(CultureInfo.InvariantCulture, "({0:0.0}, {1:0.0})",
+                        snapshot.Sleep.BedPosition.x, snapshot.Sleep.BedPosition.z)
+                    : Unavailable,
+                SleepInterruption = snapshot.Sleep != null
+                    ? NullToUnavailable(snapshot.Sleep.SleepInterruptionReason) : Unavailable,
+                SocialGroupId = snapshot.SocialGroup != null
+                    ? snapshot.SocialGroup.GroupId.ToString(CultureInfo.InvariantCulture) : Unavailable,
+                NearbyGroupMembers = snapshot.SocialGroup != null
+                    ? snapshot.SocialGroup.NearbyMemberCount.ToString(CultureInfo.InvariantCulture) : Unavailable,
+                GroupSize = snapshot.SocialGroup != null
+                    ? snapshot.SocialGroup.GroupMemberCount.ToString(CultureInfo.InvariantCulture) : Unavailable,
+                GroupRole = snapshot.SocialGroup != null
+                    ? snapshot.SocialGroup.IsGroupLeader ? "leader" : "member" : Unavailable,
+                GroupCenterDistance = snapshot.SocialGroup != null && snapshot.WorldPosition.HasValue
+                    ? Vector3.Distance(snapshot.WorldPosition.Value, snapshot.SocialGroup.GroupCenter)
+                        .ToString("0.0", CultureInfo.InvariantCulture) + " m"
+                    : Unavailable,
                 ThreatResponse = snapshot.Threat != null
                     ? snapshot.Threat.ThreatResponse.ToString() : Unavailable,
                 ThreatDistance = snapshot.Threat != null && snapshot.Threat.HasThreat
@@ -160,6 +210,17 @@ namespace EvoLife.UI
             };
             model.SummaryText = BuildSummary(model);
             return model;
+        }
+
+        static string FormatAction(IActionArbitrationTelemetry telemetry, bool raw)
+        {
+            if (telemetry == null) return Unavailable;
+            var forward = raw ? telemetry.RawForward : telemetry.AppliedForward;
+            var turn = raw ? telemetry.RawTurn : telemetry.AppliedTurn;
+            var effort = raw ? telemetry.RawSprintOrEffort : telemetry.AppliedSprintOrEffort;
+            var interaction = raw ? telemetry.RawInteraction : telemetry.AppliedInteraction;
+            return string.Format(CultureInfo.InvariantCulture, "F {0:0.00}  T {1:0.00}  E {2:0.00}  I {3}",
+                forward, turn, effort, interaction);
         }
 
         public static int CountLivingOffspring(
@@ -244,6 +305,16 @@ namespace EvoLife.UI
                 EpisodeReturn = Unavailable,
                 ScriptedMotive = Unavailable,
                 EcologicalIntent = Unavailable,
+                SleepState = Unavailable,
+                SleepBout = Unavailable,
+                SleepRemaining = Unavailable,
+                SleepBed = Unavailable,
+                SleepInterruption = Unavailable,
+                SocialGroupId = Unavailable,
+                NearbyGroupMembers = Unavailable,
+                GroupSize = Unavailable,
+                GroupRole = Unavailable,
+                GroupCenterDistance = Unavailable,
                 ThreatResponse = Unavailable,
                 ThreatDistance = Unavailable
             };
@@ -367,9 +438,21 @@ namespace EvoLife.UI
             builder.AppendLine("  Turn: " + model.Turn);
             builder.AppendLine("  Sprint/effort: " + model.SprintOrEffort);
             builder.AppendLine("  Interaction: " + model.InteractionRequest);
+            builder.AppendLine("  Raw policy: " + model.RawAction);
+            builder.AppendLine("  Applied: " + model.AppliedAction);
+            builder.AppendLine("  Planner authority: " + model.PlannerAuthority);
+            builder.AppendLine("  Override: " + model.OverrideReason);
             builder.AppendLine("  Episode return: " + model.EpisodeReturn);
             builder.AppendLine("  Baseline motive: " + model.ScriptedMotive);
             builder.AppendLine("  Ecological intent: " + model.EcologicalIntent);
+            builder.AppendLine("  Sleep: " + model.SleepState + " / " + model.SleepBout
+                + " (" + model.SleepRemaining + ")  bed " + model.SleepBed);
+            if (model.SleepInterruption != Unavailable)
+                builder.AppendLine("  Last wake reason: " + model.SleepInterruption);
+            builder.AppendLine("  Herd/pack: " + model.SocialGroupId + "  " + model.GroupRole
+                + "  size: " + model.GroupSize);
+            builder.AppendLine("  Nearby groupmates: " + model.NearbyGroupMembers
+                + "  center distance: " + model.GroupCenterDistance);
             builder.AppendLine("  Predator response: " + model.ThreatResponse);
             builder.AppendLine("  Threat distance: " + model.ThreatDistance);
             return builder.ToString();

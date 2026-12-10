@@ -51,6 +51,8 @@ namespace EvoLife.EditorTools
             EnsureFolder("Assets/EvoLife/Animations/Imported");
             EnsureFolder("Assets/EvoLife/Materials/Imported");
             EnsureFolder("Assets/EvoLife/Resources/Presentation");
+            EnsureContactShadowMaterial();
+            EnsureSkyboxMaterial();
 
             ConfigureModel(Animals + "Deer.fbx", true);
             ConfigureModel(Animals + "Wolf.fbx", true);
@@ -78,8 +80,16 @@ namespace EvoLife.EditorTools
                 ConfigureModel(Nature + natureFiles[i], false);
             }
 
-            var deerController = CreateController(Animals + "Deer.fbx", Controllers + "Deer.controller");
-            var wolfController = CreateController(Animals + "Wolf.fbx", Controllers + "Wolf.controller");
+            const float deerWalkReference = 2.6f;
+            const float deerRunReference = 6.6f;
+            const float wolfWalkReference = 2.3f;
+            const float wolfRunReference = 5.8f;
+            var deerController = CreateController(
+                Animals + "Deer.fbx", Controllers + "Deer.controller",
+                deerWalkReference, deerRunReference);
+            var wolfController = CreateController(
+                Animals + "Wolf.fbx", Controllers + "Wolf.controller",
+                wolfWalkReference, wolfRunReference);
 
             var herbivore = CreatePrefab(
                 Animals + "Deer.fbx",
@@ -87,14 +97,18 @@ namespace EvoLife.EditorTools
                 1.45f,
                 true,
                 deerController,
-                true);
+                true,
+                deerWalkReference,
+                deerRunReference);
             var predator = CreatePrefab(
                 Animals + "Wolf.fbx",
                 Generated + "PredatorImported.prefab",
                 1.05f,
                 true,
                 wolfController,
-                true);
+                true,
+                wolfWalkReference,
+                wolfRunReference);
 
             var commonTree1 = CreateNaturePrefab("CommonTree_1.fbx", 5.6f, true);
             var commonTree3 = CreateNaturePrefab("CommonTree_3.fbx", 4.8f, true);
@@ -248,10 +262,17 @@ namespace EvoLife.EditorTools
                 for (var i = 0; i < clips.Length; i++)
                 {
                     var normalized = clips[i].name.ToLowerInvariant();
-                    clips[i].loopTime = normalized.Contains("idle")
+                    var terminalOrReaction = normalized.Contains("death")
+                        || normalized.Contains("die")
+                        || normalized.Contains("attack")
+                        || normalized.Contains("hit");
+                    clips[i].loopTime = !terminalOrReaction && (normalized.Contains("idle")
                         || normalized.Contains("walk")
                         || normalized.Contains("run")
-                        || normalized.Contains("gallop");
+                        || normalized.Contains("gallop")
+                        || normalized.Contains("eat")
+                        || normalized.Contains("head_low"));
+                    clips[i].loopPose = clips[i].loopTime;
                     clips[i].lockRootPositionXZ = true;
                     clips[i].lockRootHeightY = true;
                     clips[i].lockRootRotation = true;
@@ -277,7 +298,11 @@ namespace EvoLife.EditorTools
             }
         }
 
-        static RuntimeAnimatorController CreateController(string modelPath, string outputPath)
+        static RuntimeAnimatorController CreateController(
+            string modelPath,
+            string outputPath,
+            float walkReferenceSpeed,
+            float runReferenceSpeed)
         {
             var clips = AssetDatabase.LoadAllAssetsAtPath(modelPath)
                 .OfType<AnimationClip>()
@@ -294,6 +319,11 @@ namespace EvoLife.EditorTools
             var run = FindClip(clips, "run", "gallop", "sprint") ?? walk;
             var attack = FindClip(clips, "attack", "bite") ?? run;
             var death = FindClip(clips, "death", "die") ?? idle;
+            var feed = FindClip(clips, "eating", "eat") ?? FindClip(clips, "head_low") ?? idle;
+            var drink = FindClip(clips, "head_low", "headlow") ?? feed;
+            var hit = FindClip(clips, "hitreact", "hit") ?? idle;
+            var species = Path.GetFileNameWithoutExtension(modelPath);
+            var sleepClips = CreateSleepClips(species);
 
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(outputPath);
             if (controller == null)
@@ -307,8 +337,29 @@ namespace EvoLife.EditorTools
 
             controller.AddParameter("Activity", AnimatorControllerParameterType.Int);
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "LocomotionRate",
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = 1f,
+            });
             controller.AddParameter("TurnRate", AnimatorControllerParameterType.Float);
             controller.AddParameter("Moving", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Intent", AnimatorControllerParameterType.Int);
+            controller.AddParameter("Feeding", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Drinking", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Resting", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("SleepPhase", AnimatorControllerParameterType.Int);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "SleepMotionRate",
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = 1f,
+            });
+            controller.AddParameter("Fleeing", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Death", AnimatorControllerParameterType.Trigger);
             var stateMachine = controller.layers[0].stateMachine;
             var locomotionBlend = new BlendTree
             {
@@ -319,19 +370,35 @@ namespace EvoLife.EditorTools
             };
             AssetDatabase.AddObjectToAsset(locomotionBlend, controller);
             locomotionBlend.AddChild(idle, 0f);
-            locomotionBlend.AddChild(walk, 3.5f);
-            locomotionBlend.AddChild(run, 7f);
+            locomotionBlend.AddChild(walk, walkReferenceSpeed);
+            locomotionBlend.AddChild(run, runReferenceSpeed);
             var locomotionState = AddState(stateMachine, "Locomotion", locomotionBlend);
+            locomotionState.speedParameterActive = true;
+            locomotionState.speedParameter = "LocomotionRate";
+            var feedingState = AddState(stateMachine, "Feeding", feed);
+            var drinkingState = AddState(stateMachine, "Drinking", drink);
+            var lieDownState = AddState(stateMachine, "LieDown", sleepClips.LieDown);
+            var sleepingState = AddState(stateMachine, "SleepLoop", sleepClips.SleepLoop);
+            var wakingState = AddState(stateMachine, "Wake", sleepClips.Wake);
+            wakingState.speedParameterActive = true;
+            wakingState.speedParameter = "SleepMotionRate";
             var attackState = AddState(stateMachine, "Attack", attack);
+            var hitState = AddState(stateMachine, "Hit", hit);
             var deathState = AddState(stateMachine, "Death", death);
+            deathState.speed = 0.9f;
             stateMachine.defaultState = locomotionState;
-            var locomotionTransition = stateMachine.AddAnyStateTransition(locomotionState);
-            locomotionTransition.hasExitTime = false;
-            locomotionTransition.duration = 0.16f;
-            locomotionTransition.canTransitionToSelf = false;
-            locomotionTransition.AddCondition(AnimatorConditionMode.Less, 3, "Activity");
-            AddActivityTransition(stateMachine, attackState, 3);
-            AddActivityTransition(stateMachine, deathState, 4);
+            AddTriggerTransition(stateMachine, deathState, "Death", false);
+            AddTriggerTransition(stateMachine, attackState, "Attack", true);
+            AddTriggerTransition(stateMachine, hitState, "Hit", true);
+            AddBoolState(stateMachine, locomotionState, feedingState, "Feeding");
+            AddBoolState(stateMachine, locomotionState, drinkingState, "Drinking");
+            AddIntState(stateMachine, lieDownState, "SleepPhase", (int)EvoLife.Common.SleepPhase.LyingDown, 0.12f);
+            AddIntState(stateMachine, sleepingState, "SleepPhase", (int)EvoLife.Common.SleepPhase.Sleeping, 0.10f);
+            AddIntState(stateMachine, wakingState, "SleepPhase", (int)EvoLife.Common.SleepPhase.Waking, 0.08f);
+            var wakeExit = wakingState.AddTransition(locomotionState);
+            wakeExit.hasExitTime = false;
+            wakeExit.duration = 0.12f;
+            wakeExit.AddCondition(AnimatorConditionMode.Equals, (int)EvoLife.Common.SleepPhase.Awake, "SleepPhase");
             EditorUtility.SetDirty(controller);
 
             Debug.Log(
@@ -340,8 +407,55 @@ namespace EvoLife.EditorTools
                 + ", walk=" + walk.name
                 + ", run=" + run.name
                 + ", attack=" + attack.name
+                + ", feed=" + feed.name
+                + ", drink=" + drink.name
+                + ", sleep=" + sleepClips.SleepLoop.name
+                + ", hit=" + hit.name
                 + ", death=" + death.name);
             return controller;
+        }
+
+        readonly struct SleepClipSet
+        {
+            public SleepClipSet(AnimationClip lieDown, AnimationClip sleepLoop, AnimationClip wake)
+            {
+                LieDown = lieDown;
+                SleepLoop = sleepLoop;
+                Wake = wake;
+            }
+
+            public AnimationClip LieDown { get; }
+            public AnimationClip SleepLoop { get; }
+            public AnimationClip Wake { get; }
+        }
+
+        static SleepClipSet CreateSleepClips(string species)
+        {
+            // The prone clips are baked offline by Tools/SleepClipBake/Bake-SleepClips.ps1,
+            // which retargets an authored quadruped sleep action onto these rigs. It has to
+            // run outside Unity because the pose needs the four IK foot bones driven by
+            // position as well as rotation: they hang off the armature root rather than the
+            // leg chain, so rotation curves alone leave the hooves planted in the standing
+            // pose while the legs fold away from them. Regenerating them here would undo
+            // that, so this only loads what the baker produced.
+            var lieDown = LoadSleepClip(species + "_LieDown");
+            var sleepLoop = LoadSleepClip(species + "_SleepLoop");
+            var wake = LoadSleepClip(species + "_Wake");
+            return new SleepClipSet(lieDown, sleepLoop, wake);
+        }
+
+        static AnimationClip LoadSleepClip(string clipName)
+        {
+            var path = Controllers + clipName + ".anim";
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            if (clip == null)
+            {
+                throw new InvalidOperationException(
+                    "Missing baked sleep clip " + path
+                    + ". Run Tools/SleepClipBake/Bake-SleepClips.ps1 before generating presentation assets.");
+            }
+
+            return clip;
         }
 
         static void ResetController(AnimatorController controller)
@@ -367,6 +481,19 @@ namespace EvoLife.EditorTools
 
         static AnimationClip FindClip(AnimationClip[] clips, params string[] terms)
         {
+            // Prefer an exact take name. A substring-only lookup can select
+            // Idle_2_HeadLow for "idle" before it ever reaches the actual Idle take.
+            for (var i = 0; i < terms.Length; i++)
+            {
+                var term = NormalizeClipName(terms[i]);
+                var exact = clips.FirstOrDefault(
+                    clip => string.Equals(
+                        NormalizeClipName(ClipTakeName(clip.name)),
+                        term,
+                        StringComparison.OrdinalIgnoreCase));
+                if (exact != null) return exact;
+            }
+
             for (var i = 0; i < terms.Length; i++)
             {
                 var term = terms[i];
@@ -380,6 +507,19 @@ namespace EvoLife.EditorTools
 
             return null;
         }
+
+        static string ClipTakeName(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return string.Empty;
+            var separator = clipName.LastIndexOf('|');
+            return separator >= 0 && separator + 1 < clipName.Length
+                ? clipName.Substring(separator + 1)
+                : clipName;
+        }
+
+        static string NormalizeClipName(string value) => (value ?? string.Empty)
+            .Replace("_", string.Empty)
+            .Replace(" ", string.Empty);
 
         static AnimatorState AddState(AnimatorStateMachine stateMachine, string name, Motion motion)
         {
@@ -398,13 +538,110 @@ namespace EvoLife.EditorTools
             transition.AddCondition(AnimatorConditionMode.Equals, value, "Activity");
         }
 
+        static void EnsureContactShadowMaterial()
+        {
+            const string path = "Assets/EvoLife/Resources/Presentation/CreatureContactShadow.mat";
+            var shader = Shader.Find("EvoLife/CreatureContactShadow");
+            if (shader == null) throw new InvalidOperationException("Missing EvoLife/CreatureContactShadow shader.");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { name = "CreatureContactShadow" };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.shader = shader;
+            material.SetColor("_Color", new Color(0.025f, 0.03f, 0.025f, 0.34f));
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+        }
+
+        static void EnsureSkyboxMaterial()
+        {
+            const string path = "Assets/EvoLife/Resources/Presentation/EvoLifeSkybox.mat";
+            var shader = Shader.Find("EvoLife/ProceduralSky");
+            if (shader == null) throw new InvalidOperationException("Missing EvoLife/ProceduralSky shader.");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { name = "EvoLifeSkybox" };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.shader = shader;
+            material.SetColor("_TopColor", new Color(0.34f, 0.64f, 0.88f));
+            material.SetColor("_HorizonColor", new Color(0.60f, 0.73f, 0.78f));
+            material.SetColor("_GroundColor", new Color(0.16f, 0.20f, 0.17f));
+            material.SetColor("_SunColor", new Color(1f, 0.88f, 0.58f));
+            material.SetColor("_CloudColor", new Color(0.91f, 0.94f, 0.95f));
+            material.SetFloat("_CloudStrength", 0.20f);
+            material.SetFloat("_StarStrength", 0f);
+            material.SetFloat("_Exposure", 1.08f);
+            EditorUtility.SetDirty(material);
+        }
+
+        static void AddBoolState(
+            AnimatorStateMachine stateMachine,
+            AnimatorState locomotion,
+            AnimatorState state,
+            string parameter,
+            float enterDuration = 0.14f,
+            float exitDuration = 0.16f)
+        {
+            var enter = stateMachine.AddAnyStateTransition(state);
+            enter.hasExitTime = false;
+            enter.duration = enterDuration;
+            enter.canTransitionToSelf = false;
+            enter.AddCondition(AnimatorConditionMode.If, 0f, parameter);
+            var exit = state.AddTransition(locomotion);
+            exit.hasExitTime = false;
+            exit.duration = exitDuration;
+            exit.AddCondition(AnimatorConditionMode.IfNot, 0f, parameter);
+        }
+
+        static void AddIntState(
+            AnimatorStateMachine stateMachine,
+            AnimatorState state,
+            string parameter,
+            int value,
+            float duration)
+        {
+            var enter = stateMachine.AddAnyStateTransition(state);
+            enter.hasExitTime = false;
+            enter.duration = duration;
+            enter.canTransitionToSelf = false;
+            enter.AddCondition(AnimatorConditionMode.Equals, value, parameter);
+        }
+
+        static void AddTriggerTransition(
+            AnimatorStateMachine stateMachine,
+            AnimatorState state,
+            string parameter,
+            bool returnToLocomotion)
+        {
+            var enter = stateMachine.AddAnyStateTransition(state);
+            enter.hasExitTime = false;
+            enter.duration = 0.08f;
+            enter.canTransitionToSelf = false;
+            enter.AddCondition(AnimatorConditionMode.If, 0f, parameter);
+            if (!returnToLocomotion) return;
+            var locomotion = stateMachine.states
+                .Select(child => child.state)
+                .FirstOrDefault(candidate => candidate.name == "Locomotion");
+            if (locomotion == null) return;
+            var exit = state.AddTransition(locomotion);
+            exit.hasExitTime = true;
+            exit.exitTime = 0.9f;
+            exit.duration = 0.12f;
+        }
+
         static GameObject CreatePrefab(
             string sourcePath,
             string outputPath,
             float targetHeight,
             bool animated,
             RuntimeAnimatorController controller,
-            bool castShadows)
+            bool castShadows,
+            float walkReferenceSpeed = 2.5f,
+            float runReferenceSpeed = 6.2f)
         {
             var source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
             if (source == null)
@@ -437,7 +674,10 @@ namespace EvoLife.EditorTools
                     animator.runtimeAnimatorController = controller;
                     animator.applyRootMotion = false;
                     animator.cullingMode = AnimatorCullingMode.CullCompletely;
-                    root.AddComponent<CreatureAnimationPresenter>().Configure(animator);
+                    root.AddComponent<CreatureAnimationPresenter>().Configure(
+                        animator,
+                        walkReferenceSpeed,
+                        runReferenceSpeed);
                 }
 
                 ValidateVisualRoot(root, outputPath);
@@ -553,7 +793,7 @@ namespace EvoLife.EditorTools
                 renderers[i].shadowCastingMode = castShadows
                     ? ShadowCastingMode.On
                     : ShadowCastingMode.Off;
-                renderers[i].receiveShadows = false;
+                renderers[i].receiveShadows = true;
                 renderers[i].lightProbeUsage = LightProbeUsage.Off;
                 var materials = renderers[i].sharedMaterials;
                 for (var materialIndex = 0; materialIndex < materials.Length; materialIndex++)

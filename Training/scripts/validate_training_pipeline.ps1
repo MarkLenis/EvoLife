@@ -25,7 +25,15 @@ $required = @(
     'Training\configs\quick\predator.yaml',
     'Training\requirements.txt',
     'Training\requirements-gpu.txt',
-    'Training\scripts\evaluate.ps1'
+    'Training\scripts\evaluate.ps1',
+    'Assets\EvoLife\Scripts\AI\CreatureObservationSchemaV4.cs',
+    'Assets\EvoLife\Scripts\AI\TacticalObservationSourceV4.cs',
+    'Training\configs\retrain_v4\encounter.yaml',
+    'Training\configs\retrain_v4\ecosystem.yaml',
+    'Training\configs\retrain_v4\robustness.yaml',
+    'Training\configs\retrain_v4\evaluation.yaml',
+    'Training\scripts\retrain_v4.ps1',
+    'Training\scripts\evaluate_v4_pairs.ps1'
 )
 foreach ($relative in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) {
@@ -49,6 +57,25 @@ $actions = Get-Content -LiteralPath (Join-Path $root 'Assets\EvoLife\Scripts\AI\
 if ($actions -notmatch 'public const int ContinuousCount\s*=\s*3\s*;' -or
     $actions -notmatch 'public const int InteractionBranchSize\s*=\s*6\s*;') {
     throw 'Expected three continuous actions and one six-value interaction branch.'
+}
+
+$schemaV4 = Get-Content -LiteralPath (Join-Path $root 'Assets\EvoLife\Scripts\AI\CreatureObservationSchemaV4.cs') -Raw
+if ($schemaV4 -notmatch 'public const int Version\s*=\s*4\s*;' -or
+    $schemaV4 -notmatch 'public const int OpponentCount\s*=\s*3\s*;' -or
+    $schemaV4 -notmatch 'public const int Size\s*=\s*IndexHuntCooldown\s*\+\s*1\s*;') {
+    throw 'Expected the semantic-v4 96-value tactical observation contract.'
+}
+
+foreach ($v4ConfigName in @('encounter.yaml','ecosystem.yaml','robustness.yaml','evaluation.yaml')) {
+    $v4Config = Get-Content -LiteralPath (Join-Path $root "Training\configs\retrain_v4\$v4ConfigName") -Raw
+    foreach ($behavior in @('EvoLifeHerbivore','EvoLifePredator')) {
+        if ($v4Config -notmatch [regex]::Escape($behavior)) {
+            throw "$v4ConfigName is missing learned behavior $behavior."
+        }
+    }
+    if ($v4Config -match 'behavioral_cloning|demo_path|initialize_from') {
+        throw "$v4ConfigName must not reuse incompatible v3 demonstrations or checkpoints."
+    }
 }
 
 $requirements = Get-Content -LiteralPath (Join-Path $root 'Training\requirements.txt')

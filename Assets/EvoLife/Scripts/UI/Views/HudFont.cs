@@ -1,42 +1,14 @@
 using UnityEngine;
+using EvoLife.Presentation;
 
 namespace EvoLife.UI
 {
     /// <summary>
-    /// Resolves the built-in UI font. Unity 6 renamed the legacy built-in face from
-    /// Arial.ttf to LegacyRuntime.ttf and throws on the old name, so probe both before
-    /// falling back to an OS font.
+    /// Resolves the UI face. Kept as the UI-side entry point, but the face itself comes from
+    /// <see cref="EvoLifeTheme"/> so the start screen and the HUD never render in two fonts.
     /// </summary>
     public static class HudFont
     {
-        static Font cached;
-
-        public static Font Resolve()
-        {
-            if (cached != null)
-            {
-                return cached;
-            }
-
-            cached = TryBuiltin("LegacyRuntime.ttf") ?? TryBuiltin("Arial.ttf");
-            if (cached == null)
-            {
-                cached = Font.CreateDynamicFontFromOSFont("Arial", 14);
-            }
-
-            return cached;
-        }
-
-        static Font TryBuiltin(string resourceName)
-        {
-            try
-            {
-                return Resources.GetBuiltinResource<Font>(resourceName);
-            }
-            catch (System.ArgumentException)
-            {
-                return null;
-            }
-        }
+        public static Font Resolve() => EvoLifeTheme.UiFont;
     }
 }

@@ -20,10 +20,15 @@ namespace EvoLife.UI
 
         ILiveCreatureCatalog catalog;
         string experimentModelId;
+        SelectedCreatureSnapshot secondarySnapshot = new SelectedCreatureSnapshot();
 
         public CreatureSelectionState State => state;
 
         public Transform SelectedTransform { get; private set; }
+        public Transform SecondaryTransform { get; private set; }
+        public SelectedCreatureSnapshot SecondarySnapshot => secondarySnapshot;
+
+        public event System.Action SecondaryChanged;
 
         public void BindCatalog(ILiveCreatureCatalog liveCatalog) => catalog = liveCatalog;
 
@@ -63,6 +68,7 @@ namespace EvoLife.UI
             if (Input.GetKeyDown(deselectKey))
             {
                 SelectedTransform = null;
+                ClearSecondary();
                 state.Clear();
                 return;
             }
@@ -87,6 +93,7 @@ namespace EvoLife.UI
             if (!Physics.Raycast(ray, out var hit, maxDistance, selectableLayers))
             {
                 SelectedTransform = null;
+                ClearSecondary();
                 state.Clear();
                 return;
             }
@@ -95,6 +102,7 @@ namespace EvoLife.UI
             if (identity == null)
             {
                 SelectedTransform = null;
+                ClearSecondary();
                 state.Clear();
                 return;
             }
@@ -103,12 +111,33 @@ namespace EvoLife.UI
             if (root == null)
             {
                 SelectedTransform = null;
+                ClearSecondary();
                 state.Clear();
+                return;
+            }
+
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+            {
+                SecondaryTransform = root.transform;
+                secondarySnapshot = BuildSnapshot(root, identity);
+                SecondaryChanged?.Invoke();
                 return;
             }
 
             SelectedTransform = root.transform;
             state.Select(root, BuildSnapshot(root, identity));
+        }
+
+        public void ClearSecondary()
+        {
+            if (!secondarySnapshot.HasSelection && SecondaryTransform == null)
+            {
+                return;
+            }
+
+            SecondaryTransform = null;
+            secondarySnapshot = new SelectedCreatureSnapshot();
+            SecondaryChanged?.Invoke();
         }
 
         static GameObject ResolveHost(Collider collider, ICreatureIdentity identity)
@@ -155,10 +184,14 @@ namespace EvoLife.UI
                 Episode = root != null ? root.GetComponent<IEpisodeMetrics>() : null,
                 Activity = root != null ? root.GetComponent<IReadOnlyCreatureActivity>() : null,
                 AiDebug = root != null ? root.GetComponent<IReadOnlyCreatureAiDebug>() : null,
+                Arbitration = root != null ? root.GetComponent<IActionArbitrationTelemetry>() : null,
                 Intent = root != null ? root.GetComponent<IReadOnlyAnimalIntent>() : null,
+                Sleep = root != null ? root.GetComponent<IReadOnlySleepState>() : null,
+                SocialGroup = root != null ? root.GetComponent<ISocialGroupView>() : null,
                 Threat = root != null ? root.GetComponent<IReadOnlyThreatResponse>() : null,
                 LivingOffspringCount = offspring,
-                ExperimentModelId = experimentModelId
+                ExperimentModelId = experimentModelId,
+                WorldPosition = root != null ? root.transform.position : (Vector3?)null
             };
         }
 

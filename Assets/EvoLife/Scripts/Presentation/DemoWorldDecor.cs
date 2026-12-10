@@ -9,6 +9,13 @@ namespace EvoLife.Presentation
     /// </summary>
     public static class DemoWorldDecor
     {
+        // Foliage sway amplitudes, in metres of horizontal offset per metre of model height.
+        // Tall props need far less than ground cover to read as the same breeze.
+        const float TreeWind = 0.030f;
+        const float ShrubWind = 0.075f;
+        const float ReedWind = 0.115f;
+        const float GrassWind = 0.135f;
+
         public static void Build(Transform worldRoot)
         {
             if (worldRoot == null)
@@ -49,15 +56,15 @@ namespace EvoLife.Presentation
         {
             var parent = Folder(worldRoot, "ForestDecor");
             ScatterImported(instancing, assets != null ? assets.ForestTrees : null,
-                DemoBiomeLayout.ForestCenter, 20f, 30, 0.8f, 1.35f, rng, false, 4.5f);
+                DemoBiomeLayout.ForestCenter, 20f, 30, 0.8f, 1.35f, rng, true, 4.5f, TreeWind);
             ScatterImported(instancing, assets != null ? assets.ForestTrees : null,
-                DemoBiomeLayout.ForestCenter + new Vector3(-20f, 0f, -10f), 14f, 18, 0.72f, 1.18f, rng, false, 3.8f);
+                DemoBiomeLayout.ForestCenter + new Vector3(-20f, 0f, -10f), 14f, 18, 0.72f, 1.18f, rng, true, 3.8f, TreeWind);
             ScatterImported(instancing, assets != null ? assets.ForestTrees : null,
-                DemoBiomeLayout.ForestCenter + new Vector3(26f, 0f, 7f), 12f, 14, 0.7f, 1.12f, rng, false, 3.5f);
+                DemoBiomeLayout.ForestCenter + new Vector3(26f, 0f, 7f), 12f, 14, 0.7f, 1.12f, rng, true, 3.5f, TreeWind);
             for (var i = 0; i < 68; i++)
             {
                 var position = OffsetInRadius(rng, DemoBiomeLayout.ForestCenter, 23f);
-                if (!AddInstanced(assets != null ? assets.ForestUnderstory : null, instancing, position, Rand(rng, 0.7f, 1.25f), rng, false))
+                if (!AddInstanced(assets != null ? assets.ForestUnderstory : null, instancing, position, Rand(rng, 0.7f, 1.25f), rng, false, ShrubWind))
                 {
                     Shrub(parent, position);
                 }
@@ -74,7 +81,7 @@ namespace EvoLife.Presentation
             for (var i = 0; i < 92; i++)
             {
                 var pos = OffsetInRadius(rng, DemoBiomeLayout.WetlandCenter, 24f);
-                if (!AddInstanced(assets != null ? assets.WetlandPlants : null, instancing, pos, Rand(rng, 0.7f, 1.3f), rng, false))
+                if (!AddInstanced(assets != null ? assets.WetlandPlants : null, instancing, pos, Rand(rng, 0.7f, 1.3f), rng, false, ReedWind))
                 {
                     Reed(parent, pos);
                 }
@@ -82,7 +89,7 @@ namespace EvoLife.Presentation
 
             // A sparse willow belt makes the wetland readable without closing drinking routes.
             ScatterImported(instancing, assets != null ? assets.ForestTrees : null,
-                DemoBiomeLayout.WetlandCenter + new Vector3(-8f, 0f, 5f), 25f, 12, 0.7f, 1.05f, rng, false, 7f);
+                DemoBiomeLayout.WetlandCenter + new Vector3(-8f, 0f, 5f), 25f, 12, 0.7f, 1.05f, rng, true, 7f, TreeWind);
         }
 
         static void BuildRocky(
@@ -98,7 +105,7 @@ namespace EvoLife.Presentation
             for (var i = 0; i < 26; i++)
             {
                 var position = OffsetInRadius(rng, DemoBiomeLayout.RockyCenter, 23f);
-                if (!AddInstanced(assets != null ? assets.Rocks : null, instancing, position, Rand(rng, 0.45f, 1.25f), rng, false))
+                if (!AddInstanced(assets != null ? assets.Rocks : null, instancing, position, Rand(rng, 0.45f, 1.25f), rng, true))
                 {
                     SpawnRock(parent, position, Rand(rng, 0.5f, 1.1f), rng, assets);
                 }
@@ -120,13 +127,13 @@ namespace EvoLife.Presentation
             {
                 var position = OffsetInRadius(rng, DemoBiomeLayout.RockyCenter, 20f);
                 if (NearMainTrail(position, 1.2f) || NearWater(position, 2.5f)) continue;
-                AddInstanced(hardyGrass, instancing, position, Rand(rng, 0.38f, 0.72f), rng, false);
+                AddInstanced(hardyGrass, instancing, position, Rand(rng, 0.38f, 0.72f), rng, false, GrassWind);
             }
             for (var i = 0; i < 32; i++)
             {
                 var position = OffsetInRadius(rng,
                     DemoBiomeLayout.RockyCenter + new Vector3(-7f, 0f, 6f), 9f);
-                AddInstanced(flowers, instancing, position, Rand(rng, 0.45f, 0.76f), rng, false);
+                AddInstanced(flowers, instancing, position, Rand(rng, 0.45f, 0.76f), rng, false, GrassWind);
             }
         }
 
@@ -147,7 +154,7 @@ namespace EvoLife.Presentation
                     continue;
                 }
 
-                if (!AddInstanced(assets != null ? assets.GrasslandPlants : null, instancing, pos, Rand(rng, 0.58f, 1.18f), rng, false))
+                if (!AddInstanced(assets != null ? assets.GrasslandPlants : null, instancing, pos, Rand(rng, 0.58f, 1.18f), rng, false, GrassWind))
                 {
                     Shrub(parent, pos);
                 }
@@ -156,9 +163,9 @@ namespace EvoLife.Presentation
 
             // Bushy transition islands break up the flat meadow while preserving broad herd lanes.
             ScatterImported(instancing, assets != null ? assets.ForestUnderstory : null,
-                new Vector3(22f, 0f, 30f), 11f, 22, 0.65f, 1.05f, rng, false, 2.2f);
+                new Vector3(22f, 0f, 30f), 11f, 22, 0.65f, 1.05f, rng, false, 2.2f, ShrubWind);
             ScatterImported(instancing, assets != null ? assets.ForestUnderstory : null,
-                new Vector3(42f, 0f, 14f), 9f, 16, 0.6f, 0.95f, rng, false, 2f);
+                new Vector3(42f, 0f, 14f), 9f, 16, 0.6f, 0.95f, rng, false, 2f, ShrubWind);
 
             // A dense instanced grass layer gives the valley texture from both the
             // overview and animal-follow cameras without creating hundreds of objects.
@@ -174,7 +181,7 @@ namespace EvoLife.Presentation
             {
                 var pos = OffsetInRadius(rng, Vector3.zero, DemoBiomeLayout.WorldRadius - 4f);
                 if (InsideBiomeCore(pos) || NearWater(pos, 2.8f) || NearMainTrail(pos, 1.15f)) continue;
-                if (AddInstanced(fineGrass, instancing, pos, Rand(rng, 0.48f, 0.92f), rng, false)) placed++;
+                if (AddInstanced(fineGrass, instancing, pos, Rand(rng, 0.48f, 0.92f), rng, false, GrassWind)) placed++;
             }
 
             var flowerCenters = new[]
@@ -187,7 +194,7 @@ namespace EvoLife.Presentation
                 for (var i = 0; i < 28; i++)
                 {
                     var pos = OffsetInRadius(rng, flowerCenters[centerIndex], 7.5f);
-                    if (!NearWater(pos, 1.8f)) AddInstanced(flowers, instancing, pos, Rand(rng, 0.62f, 1.05f), rng, false);
+                    if (!NearWater(pos, 1.8f)) AddInstanced(flowers, instancing, pos, Rand(rng, 0.62f, 1.05f), rng, false, GrassWind);
                 }
             }
         }
@@ -205,30 +212,50 @@ namespace EvoLife.Presentation
             var ridgeFilter = ridge.AddComponent<MeshFilter>();
             var ridgeRenderer = ridge.AddComponent<MeshRenderer>();
             ridgeFilter.sharedMesh = BuildMountainRingMesh(rng, 72);
-            ridgeRenderer.sharedMaterial = PresentationMaterials.MountainShadow;
+            ridgeRenderer.sharedMaterial = PresentationMaterials.Terrain;
             ridgeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            ridgeRenderer.receiveShadows = false;
+            ridgeRenderer.receiveShadows = true;
 
             const int peakCount = 26;
             for (var i = 0; i < peakCount; i++)
             {
                 var angle = (i + Rand(rng, -0.24f, 0.24f)) / peakCount * Mathf.PI * 2f;
-                var distance = Rand(rng, 85f, 98f);
+                var distance = Rand(rng, 138f, 176f);
                 var position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
-                var radius = Rand(rng, 7f, 12f);
-                var height = Rand(rng, 12f, 25f);
+                position.y = DemoTerrainProfile.Height(position.x, position.z) - 1.5f;
+                var radius = Rand(rng, 10f, 17f);
+                var height = Rand(rng, 20f, 38f);
                 CreateMountainPeak(parent, position, radius, height, Rand(rng, 0f, 360f), i % 3 != 1);
             }
 
             // Evergreen foothills close the visual gap between the playable valley and
             // the rock ridge, so the world reads as a protected basin rather than an island.
             var treePrefabs = assets != null ? assets.ForestTrees : null;
-            for (var i = 0; i < 132; i++)
+            for (var i = 0; i < 320; i++)
             {
                 var angle = Rand(rng, 0f, Mathf.PI * 2f);
-                var distance = Rand(rng, 74.5f, 82.5f);
+                var distance = Rand(rng, 78f, 118f);
                 var position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
-                AddInstanced(treePrefabs, instancing, position, Rand(rng, 0.58f, 0.98f), rng, false);
+                position.y = DemoTerrainProfile.Height(position.x, position.z) - 0.2f;
+                // Timberline: only the crests stay bare so the ridge silhouette survives.
+                if (position.y > DemoTerrainProfile.CrestHeight * 0.80f) continue;
+                AddInstanced(treePrefabs, instancing, position, Rand(rng, 0.58f, 1.05f), rng, false, TreeWind);
+            }
+
+            // Scrub and boulders scattered across the lower slopes stop the hills from
+            // reading as one bare polygon from the overview camera.
+            for (var i = 0; i < 150; i++)
+            {
+                var angle = Rand(rng, 0f, Mathf.PI * 2f);
+                var distance = Rand(rng, 84f, 126f);
+                var position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
+                position.y = DemoTerrainProfile.Height(position.x, position.z) - 0.15f;
+                var onCrest = position.y > DemoTerrainProfile.CrestHeight * 0.78f;
+                var prefabs = onCrest
+                    ? (assets != null ? assets.Rocks : null)
+                    : (assets != null ? assets.ForestUnderstory : null);
+                AddInstanced(prefabs, instancing, position, Rand(rng, 0.7f, 1.9f), rng, false,
+                    onCrest ? 0f : ShrubWind);
             }
         }
 
@@ -251,7 +278,8 @@ namespace EvoLife.Presentation
             float maxScale,
             System.Random rng,
             bool shadows,
-            float centerClearance)
+            float centerClearance,
+            float wind = 0f)
         {
             for (var i = 0; i < count; i++)
             {
@@ -261,7 +289,7 @@ namespace EvoLife.Presentation
                     i--;
                     continue;
                 }
-                AddInstanced(prefabs, instancing, position, Rand(rng, minScale, maxScale), rng, shadows);
+                AddInstanced(prefabs, instancing, position, Rand(rng, minScale, maxScale), rng, shadows, wind);
             }
         }
 
@@ -271,7 +299,8 @@ namespace EvoLife.Presentation
             Vector3 position,
             float scale,
             System.Random rng,
-            bool shadows)
+            bool shadows,
+            float wind = 0f)
         {
             if (instancing == null || prefabs == null || prefabs.Length == 0)
             {
@@ -284,7 +313,7 @@ namespace EvoLife.Presentation
                 return false;
             }
 
-            instancing.Add(prefab, position, Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f), scale, shadows);
+            instancing.Add(prefab, position, Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f), scale, shadows, wind);
             return true;
         }
 
@@ -294,19 +323,29 @@ namespace EvoLife.Presentation
             Vector3 position,
             float scale,
             System.Random rng,
-            bool shadows)
+            bool shadows,
+            float wind = 0f)
         {
             if (prefab == null || instancing == null) return false;
-            instancing.Add(prefab, position, Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f), scale, shadows);
+            instancing.Add(prefab, position, Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f), scale, shadows, wind);
             return true;
         }
 
         static Mesh BuildMountainRingMesh(System.Random rng, int segments)
         {
             const int rows = 4;
-            var radii = new[] { 73.2f, 79.5f, 91f, 116f };
+            // Pushed outside the foothill crest so the ridge rises out of the hills instead
+            // of dropping a flat grey skirt straight onto the valley floor.
+            var radii = new[] { 126f, 142f, 164f, 210f };
+            var rowColors = new[]
+            {
+                new Color(0.42f, 0.45f, 0.34f, 1f),
+                new Color(0.44f, 0.42f, 0.38f, 1f),
+                new Color(0.52f, 0.55f, 0.58f, 1f),
+                new Color(0.40f, 0.46f, 0.52f, 1f)
+            };
             var ridgeHeights = new float[segments + 1];
-            for (var i = 0; i < segments; i++) ridgeHeights[i] = Rand(rng, 7f, 15f);
+            for (var i = 0; i < segments; i++) ridgeHeights[i] = Rand(rng, 15f, 28f);
             ridgeHeights[segments] = ridgeHeights[0];
 
             var vertices = new Vector3[(segments + 1) * rows];
@@ -318,10 +357,11 @@ namespace EvoLife.Presentation
                 var ridgeHeight = ridgeHeights[i];
                 for (var row = 0; row < rows; row++)
                 {
-                    var y = row == 0 ? -0.02f : row == 1 ? ridgeHeight * 0.18f : row == 2 ? ridgeHeight : 2.4f;
-                    vertices[i * rows + row] = direction * radii[row] + Vector3.up * y;
-                    var shade = row == 2 ? 0.86f : row == 1 ? 0.72f : 0.58f;
-                    colors[i * rows + row] = new Color(shade, shade, shade, 1f);
+                    var flat = direction * radii[row];
+                    var y = row == 0 ? -0.02f : row == 1 ? ridgeHeight * 0.22f : row == 2 ? ridgeHeight : 2.4f;
+                    y += DemoTerrainProfile.Height(flat.x, flat.z);
+                    vertices[i * rows + row] = flat + Vector3.up * y;
+                    colors[i * rows + row] = rowColors[row];
                 }
             }
 

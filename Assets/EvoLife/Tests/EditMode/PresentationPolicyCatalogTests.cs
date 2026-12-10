@@ -24,6 +24,8 @@ namespace EvoLife.Tests
                 Assert.That(catalog.Validate(out var error), Is.True, error);
                 Assert.That(catalog.SchemaVersion, Is.EqualTo(3));
                 Assert.That(catalog.ObservationSize, Is.EqualTo(72));
+                Assert.That(catalog.SemanticRevision, Is.EqualTo(2));
+                Assert.That(catalog.SemanticHash, Is.EqualTo(CreatureObservationSchemaV3.SemanticHash));
                 Assert.That(catalog.ContinuousActionSize, Is.EqualTo(CreatureActionSchema.ContinuousCount));
             }
             finally

@@ -29,9 +29,13 @@ namespace EvoLife.Training
         bool externalEvaluation;
         bool visualEvaluation;
         bool productionWorld;
+        bool fullLoadBenchmark;
         bool recordDemonstrations;
         string demonstrationDirectory;
         int demonstrationSteps;
+        float authorityAdaptationBoost;
+        float huntRecoveryScale;
+        bool useEmbeddedOpponent;
 
         public int Stage { get; private set; }
         public TrainingCurriculumFocus Focus { get; private set; }
@@ -54,17 +58,30 @@ namespace EvoLife.Training
             Focus = ParseFocus(ReadArgument(args, "--evolife-focus", "combined"));
             Seed = ParseInt(ReadArgument(args, "--evolife-seed", "42"), 42, int.MinValue, int.MaxValue);
             externalEvaluation = ParseBool(ReadArgument(args, "--evolife-external-evaluation", "false"));
+            if (!externalEvaluation)
+            {
+                // ML-Agents launches parallel players on consecutive ports. Offset the
+                // domain seed so four workers do not replay an identical ecosystem.
+                var workerPort = ParseInt(ReadArgument(args, "--mlagents-port", "5005"), 5005, 1, 65535);
+                Seed = unchecked(Seed + Mathf.Max(0, workerPort - 5005) * 997);
+            }
             visualEvaluation = ParseBool(ReadArgument(args, "--evolife-visual", "false"));
             productionWorld = visualEvaluation
                 || ParseBool(ReadArgument(args, "--evolife-production-world", "false"));
+            fullLoadBenchmark = ParseBool(ReadArgument(args, "--evolife-full-load-benchmark", "false"));
             ObservationSchemaVersion = ParseInt(
-                ReadArgument(args, "--evolife-schema-version", externalEvaluation ? "2" : "3"),
-                externalEvaluation ? 2 : 3,
+                ReadArgument(args, "--evolife-schema-version", externalEvaluation ? "2" : "4"),
+                externalEvaluation ? 2 : 4,
                 2,
-                3);
+                4);
             recordDemonstrations = ParseBool(ReadArgument(args, "--evolife-record-demonstrations", "false"));
             demonstrationDirectory = ReadArgument(args, "--evolife-demonstration-directory", "Training/Demonstrations");
             demonstrationSteps = ParseInt(ReadArgument(args, "--evolife-demonstration-steps", "20000"), 20000, 100, 500000);
+            authorityAdaptationBoost = ParseFloat(
+                ReadArgument(args, "--evolife-authority-boost", "0"), 0f, 0f, 0.5f);
+            huntRecoveryScale = ParseFloat(
+                ReadArgument(args, "--evolife-hunt-recovery-scale", "1"), 1f, 0f, 1f);
+            useEmbeddedOpponent = ParseBool(ReadArgument(args, "--evolife-use-embedded-opponent", "false"));
             if (recordDemonstrations)
             {
                 Time.timeScale = ParseFloat(ReadArgument(args, "--evolife-time-scale", "20"), 20f, 1f, 100f);
@@ -82,7 +99,7 @@ namespace EvoLife.Training
                 "EvoLife training arena ready. stage=" + Stage
                 + " focus=" + Focus
                 + " seed=" + Seed
-                + " observations=" + (ObservationSchemaVersion >= 3 ? CreatureObservationSchemaV3.Size : CreatureObservationSchema.Size)
+                + " observations=" + ObservationSizeForSchema(ObservationSchemaVersion)
                 + " continuousTrainer=" + (!externalEvaluation && Stage >= 5)
                 + " continuousActions=" + CreatureActionSchema.ContinuousCount
                 + " discreteBranch=" + CreatureActionSchema.InteractionBranchSize);
@@ -92,15 +109,36 @@ namespace EvoLife.Training
         {
             var experiment = TrainingCurriculum.Create(Stage, Focus);
             experiment.RandomSeed = Seed;
+            if (productionWorld)
+            {
+                experiment.PredatorSpeedBias = EcosystemWorldLayout.PresentationPredatorSpeedBias;
+            }
+            else
+            {
+                var domainUnit = (unchecked(Seed * 1103515245 + 12345) & 0x7fffffff)
+                    / (float)int.MaxValue;
+                experiment.PredatorSpeedBias = Mathf.Lerp(0.85f, 0.95f, domainUnit);
+            }
+            if (useEmbeddedOpponent)
+            {
+                if (Focus == TrainingCurriculumFocus.Herbivore)
+                    experiment.PredatorPolicy = AgentPolicyKind.LearnedPpo;
+                else if (Focus == TrainingCurriculumFocus.Predator)
+                    experiment.HerbivorePolicy = AgentPolicyKind.LearnedPpo;
+                else
+                    throw new InvalidOperationException("Embedded opponents require a single-role training focus.");
+            }
             if (!externalEvaluation && Stage >= 5)
             {
                 TrainingCurriculum.PrepareForContinuousTrainer(experiment);
             }
-            if (productionWorld && Focus == TrainingCurriculumFocus.Combined)
+            if (productionWorld)
             {
-                experiment.SetInitialPopulation(80, 12);
+                experiment.SetInitialPopulation(
+                    fullLoadBenchmark ? 80 : 64,
+                    fullLoadBenchmark ? 12 : 8);
                 // Leave demographic headroom so courtship can result in recruitment
-                // before mortality; the initial benchmark remains exactly 80/12.
+                // before mortality; the bounded fine-tune starts at demo scale 64/8.
                 experiment.MaxHerbivores = 96;
                 experiment.MaxPredators = 16;
             }
@@ -141,8 +179,19 @@ namespace EvoLife.Training
                 ReadArgument(System.Environment.GetCommandLineArgs(), "--evolife-season-seconds", "300"),
                 300f,
                 20f,
-                3600f));
+                3600f),
+                productionWorld ? SeasonKind.Spring : (SeasonKind)((Seed & int.MaxValue) % 4));
             var events = environmentRoot.AddComponent<EnvironmentalEventManager>();
+
+            SeededWorldLayout productionLayout = null;
+            if (productionWorld)
+            {
+                productionLayout = EcosystemWorldLayout.CreateSeededLayout(
+                    experiment.Seeds.WaterPlacement,
+                    experiment.Seeds.PlantPlacement,
+                    experiment.Seeds.FounderPositions,
+                    fullLoadBenchmark);
+            }
 
             var spawnSettings = productionWorld
                 ? EcosystemWorldLayout.CreateSpawnSettings(experiment.Seeds.PlantPlacement)
@@ -150,7 +199,9 @@ namespace EvoLife.Training
             {
                 Seed = experiment.Seeds.PlantPlacement,
                 WorldRadius = TrainingWorldRadius,
-                DefaultDensity = ExperimentEnvironmentApplicator.BaselinePlantDensity,
+                DefaultDensity = ExperimentEnvironmentApplicator.BaselinePlantDensity
+                    * Mathf.Lerp(0.8f, 1.2f,
+                        (unchecked(Seed * 214013 + 2531011) & 0x7fffffff) / (float)int.MaxValue),
                 MinSeparation = 1.25f,
                 DefaultCapacity = ExperimentEnvironmentApplicator.BaselinePlantCapacity,
                 DefaultRemaining = ExperimentEnvironmentApplicator.BaselinePlantCapacity,
@@ -162,9 +213,9 @@ namespace EvoLife.Training
                 registry,
                 spawnSettings,
                 productionWorld ? EcosystemWorldLayout.CreateLobes() : null,
-                waterCount: productionWorld ? EcosystemWorldLayout.WaterSites.Count : 6,
-                waterSites: productionWorld ? WaterPositions() : null,
-                patches: productionWorld ? EcosystemWorldLayout.FoodPatches : null,
+                waterCount: productionWorld ? productionLayout.WaterSites.Count : 6,
+                waterSites: productionWorld ? productionLayout.WaterPositions() : null,
+                patches: productionWorld ? productionLayout.FoodPatches : null,
                 waterSeed: experiment.Seeds.WaterPlacement);
             resources.PlaceOnStart = false;
 
@@ -185,6 +236,8 @@ namespace EvoLife.Training
             vitals.name = "RuntimeTrainingVitals";
             lifecycle.Bind(population);
             spawner.Configure(population, lifecycle, reproduction, vitals);
+            if (productionWorld)
+                spawner.SetFounderStability(0.18f, 0.38f, 2400f);
             spawner.SetRuntimeParents(herbivores, predators);
             runner.Configure(clock, config);
 
@@ -205,9 +258,16 @@ namespace EvoLife.Training
                 environmentalCreatures);
             ecosystem.ApplyEnvironmentOnStart = true;
             ecosystem.SpawnFoundersOnStart = true;
-            if (productionWorld && Focus == TrainingCurriculumFocus.Combined)
+            if (productionWorld)
             {
-                ecosystem.SetFounderClusters(FullPopulationClusters());
+                ecosystem.SetFounderClusters(productionLayout.AllClusters());
+            }
+            else
+            {
+                ecosystem.SetFounderClusters(CreateTrainingClusters(
+                    experiment.InitialHerbivores,
+                    experiment.InitialPredators,
+                    Seed));
             }
 
             runner.RegisterTickable(lifecycle);
@@ -246,6 +306,8 @@ namespace EvoLife.Training
                     1f,
                     100f);
                 var modelId = ReadArgument(args, "--evolife-model-id", "external-frozen-checkpoint");
+                var herbivoreModelId = ReadArgument(args, "--evolife-herbivore-model-id", modelId);
+                var predatorModelId = ReadArgument(args, "--evolife-predator-model-id", modelId);
                 var reporter = gameObject.AddComponent<EvoLifeInferenceEvaluationReporter>();
                 reporter.Configure(
                     clock,
@@ -254,8 +316,8 @@ namespace EvoLife.Training
                     Seed,
                     duration,
                     requestedTimeScale,
-                    modelId,
-                    modelId,
+                    herbivoreModelId,
+                    predatorModelId,
                     output);
             }
         }
@@ -276,15 +338,36 @@ namespace EvoLife.Training
             root.AddComponent<CreatureCapabilityMotor>();
             root.AddComponent<PlanarMoveActionExecutor>();
             root.AddComponent<SocialGroupMember>();
-            root.AddComponent<EcologicalIntentController>();
+            var ecology = root.AddComponent<EcologicalIntentController>();
+            ecology.ConfigureAuthorityAdaptation(authorityAdaptationBoost);
+            ecology.ConfigureHuntRecoveryScale(huntRecoveryScale);
             root.AddComponent<CarcassEmitter>();
             var brain = root.AddComponent<CreatureBrain>();
             brain.SetObservationSchemaVersion(ObservationSchemaVersion);
             var agent = root.AddComponent<EvoLifeCreatureAgent>();
+            var focusLearnsRole = Focus == TrainingCurriculumFocus.Combined
+                || (Focus == TrainingCurriculumFocus.Herbivore && role == CreatureRole.Herbivore)
+                || (Focus == TrainingCurriculumFocus.Predator && role == CreatureRole.Predator);
+            // Templates are cloned active before CreatureSpawner can assign their policy.
+            // Disable the scripted opponent's Agent on the template itself so ML-Agents
+            // never registers a behavior that has no trainer. Embedded opponents need
+            // their Agent enabled for local ONNX inference.
+            agent.enabled = focusLearnsRole || useEmbeddedOpponent;
             agent.SetObservationContractSize(
-                ObservationSchemaVersion >= 3
-                    ? CreatureObservationSchemaV3.Size
-                    : CreatureObservationSchema.Size);
+                ObservationSizeForSchema(ObservationSchemaVersion));
+#if EVOLIFE_MLAGENTS
+            var opponentRole = Focus == TrainingCurriculumFocus.Herbivore
+                ? CreatureRole.Predator : CreatureRole.Herbivore;
+            if (useEmbeddedOpponent && role == opponentRole)
+            {
+                var resourceName = role == CreatureRole.Predator
+                    ? "Training/FrozenPredator" : "Training/FrozenHerbivore";
+                var frozenModel = Resources.Load<Unity.InferenceEngine.ModelAsset>(resourceName);
+                if (frozenModel == null)
+                    throw new InvalidOperationException("Frozen opponent model is missing from Resources/" + resourceName + ".onnx");
+                agent.ConfigureInference(frozenModel, "v3r2-frozen-opponent/" + role);
+            }
+#endif
 #if EVOLIFE_MLAGENTS
             if (recordDemonstrations)
             {
@@ -325,25 +408,39 @@ namespace EvoLife.Training
             return root;
         }
 
-        static IEnumerable<Vector3> WaterPositions()
+        static IReadOnlyList<FounderClusterSpec> CreateTrainingClusters(
+            int herbivoreCount,
+            int predatorCount,
+            int seed)
         {
-            var positions = new List<Vector3>(EcosystemWorldLayout.WaterSites.Count);
-            for (var i = 0; i < EcosystemWorldLayout.WaterSites.Count; i++)
+            var clusters = new List<FounderClusterSpec>();
+            if (herbivoreCount > 0)
+                clusters.Add(FounderClusterSpec.Create(
+                    "TrainingHerd", CreatureRole.Herbivore, new Vector3(-2f, 0f, 0f), 6f, herbivoreCount));
+            if (predatorCount <= 0) return clusters;
+
+            // Stage populations contain four or five wolves. Alternate deterministically
+            // between one pack and two packs so every worker sees pack sizes 2-5 without
+            // changing the population or observation/action contract.
+            var random = new System.Random(unchecked(seed * 486187739 + 31));
+            var split = predatorCount >= 4 && random.NextDouble() < 0.55;
+            if (!split)
             {
-                positions.Add(EcosystemWorldLayout.WaterSites[i].Position);
+                clusters.Add(FounderClusterSpec.Create(
+                    "TrainingPack", CreatureRole.Predator, new Vector3(7f, 0f, 0f), 2.2f, predatorCount));
+                return clusters;
             }
-            return positions;
+            var first = random.Next(2, Mathf.Min(3, predatorCount - 2) + 1);
+            clusters.Add(FounderClusterSpec.Create(
+                "TrainingPackA", CreatureRole.Predator, new Vector3(7f, 0f, -7f), 2f, first));
+            clusters.Add(FounderClusterSpec.Create(
+                "TrainingPackB", CreatureRole.Predator, new Vector3(7f, 0f, 7f), 2f, predatorCount - first));
+            return clusters;
         }
 
-        static IReadOnlyList<FounderClusterSpec> FullPopulationClusters()
-        {
-            var herbivores = EcosystemWorldLayout.CreateHerbivoreClusters(true);
-            var predators = EcosystemWorldLayout.CreatePredatorClusters(true);
-            var combined = new List<FounderClusterSpec>(herbivores.Count + predators.Count);
-            for (var i = 0; i < herbivores.Count; i++) combined.Add(herbivores[i]);
-            for (var i = 0; i < predators.Count; i++) combined.Add(predators[i]);
-            return combined;
-        }
+        static int ObservationSizeForSchema(int version) => version >= 4
+            ? CreatureObservationSchemaV4.Size
+            : version >= 3 ? CreatureObservationSchemaV3.Size : CreatureObservationSchema.Size;
 
         static string ReadArgument(string[] args, string name, string fallback)
         {

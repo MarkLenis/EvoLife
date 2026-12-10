@@ -1,5 +1,6 @@
 using UnityEngine;
 using EvoLife.Creatures;
+using EvoLife.Presentation;
 
 namespace EvoLife.Presentation
 {
@@ -20,7 +21,7 @@ namespace EvoLife.Presentation
             if (vitals == null) vitals = GetComponent<CreatureVitals>();
             if (visual == null)
             {
-                visual = transform.Find("Visual");
+                visual = transform.Find(PresentationPrimitives.VisualRootName);
                 if (visual != null && !captured) { adultScale = visual.localScale; captured = true; }
             }
             if (visual == null || identity == null || vitals == null || identity.Generation <= 0) return;

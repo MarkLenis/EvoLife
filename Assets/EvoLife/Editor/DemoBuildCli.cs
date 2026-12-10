@@ -28,6 +28,14 @@ namespace EvoLife.EditorTools
                 Directory.CreateDirectory(directory);
             }
 
+            // The demo is handed to people who just want to watch it run, so it opens
+            // filling the screen at their own resolution. Borderless rather than exclusive
+            // fullscreen: Alt+Tab and Alt+F4 keep working, and Escape stays free for the
+            // HUD's deselect.
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.resizableWindow = true;
+
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { DemoScenePath },

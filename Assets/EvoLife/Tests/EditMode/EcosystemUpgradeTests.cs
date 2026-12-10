@@ -57,6 +57,7 @@ namespace EvoLife.Tests
         public void V3Schema_IsStableAndGoalConditioned()
         {
             Assert.AreEqual(72, CreatureObservationSchemaV3.Size);
+            Assert.AreEqual(2, CreatureObservationSchemaV3.SemanticRevision);
             Assert.AreEqual(12, CreatureObservationSchemaV3.IntentCount);
             Assert.AreEqual(12, CreatureObservationSchemaV3.GroupCount);
             Assert.AreEqual(CreatureObservationSchema.Size, CreatureObservationSchemaV3.IndexIntent);
@@ -208,6 +209,95 @@ namespace EvoLife.Tests
             Assert.Greater(wolfNoon, wolfMidnight);
         }
 
+        [Test]
+        public void CriticalHunger_ExpandsSearchAndAllowsBoundedEmergencyRetry()
+        {
+            var normalRange = PredationEcology.HuntSearchRange(SeasonKind.Spring, 0.4f);
+            var criticalRange = PredationEcology.HuntSearchRange(SeasonKind.Spring, 1f);
+            Assert.AreEqual(PredationEcology.DetectionRange(SeasonKind.Spring), normalRange, 0.001f);
+            Assert.GreaterOrEqual(criticalRange, 150f);
+            Assert.IsFalse(PredationEcology.CanStartHunt(0.6f, 10f));
+            Assert.IsFalse(PredationEcology.CanStartHunt(1f, 35f));
+            Assert.IsTrue(PredationEcology.CanStartHunt(1f, 20f));
+        }
+
+        [Test]
+        public void HuntRecovery_StrengthensOnlyFailedOrCriticalHuntSteering()
+        {
+            Assert.AreEqual(0.25f, PredationEcology.HuntPlannerAuthority(
+                AnimalIntentKind.Chase, 0.25f, 0.4f, 0f), 0.001f);
+            Assert.Greater(PredationEcology.HuntPlannerAuthority(
+                AnimalIntentKind.Chase, 0.25f, 1f, 0f), 0.85f);
+            Assert.Greater(PredationEcology.HuntPlannerAuthority(
+                AnimalIntentKind.Attack, 0.20f, 0.4f, 4f), 0.90f);
+            Assert.AreEqual(0.35f, PredationEcology.HuntPlannerAuthority(
+                AnimalIntentKind.Patrol, 0.35f, 1f, 5f), 0.001f);
+            Assert.Greater(PredationEcology.MaximumHuntBoutSeconds, PredationEcology.MaximumChaseSeconds);
+        }
+
+        [Test]
+        public void ShippingAuthority_LeavesTacticalHuntControlMostlyToPpo()
+        {
+            var profile = TacticalAuthorityProfile.CreateShipping();
+            Assert.That(profile.ForIntent(AnimalIntentKind.Rest), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(profile.ForIntent(AnimalIntentKind.Stalk), Is.EqualTo(0.30f).Within(0.001f));
+            Assert.That(profile.ForIntent(AnimalIntentKind.Chase), Is.EqualTo(0.25f).Within(0.001f));
+            Assert.That(profile.ForIntent(AnimalIntentKind.Attack), Is.EqualTo(0.20f).Within(0.001f));
+            Assert.That(profile.ForIntent(AnimalIntentKind.Flee), Is.EqualTo(0.40f).Within(0.001f));
+            profile.AdaptationBoost = 0.25f;
+            Assert.That(profile.ForIntent(AnimalIntentKind.Chase), Is.EqualTo(0.50f).Within(0.001f));
+        }
+
+        [Test]
+        public void V3Revision2_WritesGoalDirectionInAgentLocalSpace()
+        {
+            var ownerObject = new GameObject("local-observation-owner");
+            try
+            {
+                ownerObject.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                var intent = new FixedIntent(new Vector3(10f, 0f, 0f));
+                var source = new GoalConditionedObservationSource(
+                    null, ownerObject.transform, intent, null, null, null, null, null, 20f);
+                var observations = new float[CreatureObservationSchemaV3.Size];
+                source.WriteObservations(observations);
+                Assert.That(observations[CreatureObservationSchemaV3.IndexGoal], Is.EqualTo(0f).Within(0.001f));
+                Assert.That(observations[CreatureObservationSchemaV3.IndexGoal + 1], Is.EqualTo(1f).Within(0.001f));
+            }
+            finally { Object.DestroyImmediate(ownerObject); }
+        }
+
+        [Test]
+        public void PredatorRecovery_UsesDailySleepAndLongPostFeedCooldowns()
+        {
+            var dawnThreshold = PredationEcology.CircadianHuntHungerThreshold(SeasonKind.Spring, 0f);
+            var noonThreshold = PredationEcology.CircadianHuntHungerThreshold(SeasonKind.Spring, 0.25f);
+            var sleepStart = PredationEcology.ScheduledSleepStartNormalized(3, 1);
+            var sleepDuration = PredationEcology.ScheduledSleepDurationSeconds(3, 1);
+            var huntStart = PredationEcology.ScheduledHuntWindowStartNormalized(3, 1);
+            var deerSleepStart = PredationEcology.ScheduledHerbivoreSleepStartNormalized(7, 1);
+            var deerSleepDuration = PredationEcology.ScheduledHerbivoreSleepDurationSeconds(7, 1);
+
+            Assert.Greater(noonThreshold, dawnThreshold);
+            Assert.That(sleepStart, Is.InRange(0.18f, 0.28f));
+            Assert.That(sleepDuration, Is.InRange(
+                PredationEcology.DailySleepMinimumSeconds,
+                PredationEcology.DailySleepMaximumSeconds));
+            Assert.IsTrue(PredationEcology.IsPackHuntWindowOpen(3, 1, huntStart + 0.01f, 0.4f));
+            Assert.IsFalse(PredationEcology.IsPackHuntWindowOpen(3, 1, 0.35f, 0.4f));
+            Assert.IsTrue(PredationEcology.IsPackHuntWindowOpen(3, 1, 0.35f, 0.8f));
+            Assert.That(deerSleepStart, Is.InRange(0.62f, 0.74f));
+            Assert.That(PredationEcology.ScheduledHerbivoreDozeStartNormalized(7, 1), Is.InRange(0.22f, 0.34f));
+            Assert.That(deerSleepDuration, Is.InRange(
+                PredationEcology.HerbivoreSleepMinimumSeconds,
+                PredationEcology.HerbivoreSleepMaximumSeconds));
+            Assert.Greater(
+                PredationEcology.SuccessfulHuntCooldownSeconds,
+                PredationEcology.SimulatedDaySeconds * 0.5f);
+            Assert.Greater(
+                PredationEcology.SuccessfulHuntCooldownSeconds,
+                PredationEcology.FailedHuntCooldownSeconds);
+        }
+
         sealed class ExtremeMetabolismPhenotype : IReadOnlyPhenotype
         {
             public ExtremeMetabolismPhenotype(float metabolism) { MetabolismMultiplier = metabolism; }
@@ -220,6 +310,15 @@ namespace EvoLife.Tests
             public float MaxAgeMultiplier => 1f;
             public float BodySizeMultiplier => 1f;
             public float Aggression => 0.3f;
+        }
+
+        sealed class FixedIntent : IReadOnlyAnimalIntent
+        {
+            public FixedIntent(Vector3 goal) { GoalPosition = goal; }
+            public AnimalIntentKind Intent => AnimalIntentKind.Migrate;
+            public Vector3 GoalPosition { get; }
+            public bool HasGoal => true;
+            public float IntentAgeSeconds => 1f;
         }
     }
 }

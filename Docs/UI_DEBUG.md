@@ -59,7 +59,7 @@ Built by `CreatureInspectorPresenter` from Common contracts on the selected host
 
 **Genetics:** canonical schema v1 names in order — `base_movement_speed`, `sprint_speed`, `vision_range`, `maximum_energy`, `metabolism_rate`, `body_size`, `aggression`, `reproduction_threshold`, `maximum_age`.
 
-**AI / decision:** control mode, behavior name (`EvoLifeHerbivore` / `EvoLifePredator`), latest `forward` / `turn` / `sprint_or_effort`, discrete interaction (`none` / `eat` / `drink` / `attack` / `rest` / `reproduce_request`), episode return when `IEpisodeMetrics.HasEpisodeReturn`, scripted baseline motive when baseline-controlled.
+**AI / decision:** control mode, behavior name, raw policy action, final applied action, planner authority/override reason, discrete interaction (`none` / `eat` / `drink` / `attack` / `rest` / `reproduce_request`), episode return when available, and scripted motive when baseline-controlled.
 
 Missing optional contracts (no `IReadOnlyCreatureAiDebug`, no activity, no episode return) display `unavailable`. The inspector does not reach into private fields.
 

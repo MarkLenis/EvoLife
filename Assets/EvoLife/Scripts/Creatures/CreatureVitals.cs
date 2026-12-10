@@ -130,6 +130,27 @@ namespace EvoLife.Creatures
                     energyConsumptionMultiplier: clamped));
         }
 
+        /// <summary>
+        /// Adds a presentation-only grace period after a need has reached its lethal
+        /// threshold. Need accumulation is deliberately unchanged, so animals still
+        /// become visibly urgent and the policy receives the same need progression.
+        /// </summary>
+        public void ApplyCriticalNeedDamageScale(float starvationScale, float dehydrationScale)
+        {
+            if (biology == null)
+            {
+                return;
+            }
+
+            var current = biology.Modifiers;
+            biology.ApplyModifiers(
+                current.With(
+                    starvationDamageMultiplier: current.StarvationDamageMultiplier
+                        * Mathf.Clamp(starvationScale, 0.05f, 1f),
+                    dehydrationDamageMultiplier: current.DehydrationDamageMultiplier
+                        * Mathf.Clamp(dehydrationScale, 0.05f, 1f)));
+        }
+
         public void Tick(float deltaTimeSeconds)
         {
             biology?.Tick(deltaTimeSeconds, currentActivity);

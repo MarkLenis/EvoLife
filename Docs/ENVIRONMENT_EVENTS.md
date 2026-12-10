@@ -46,11 +46,14 @@ Defaults live on `EnvironmentalEventDefinition.Defaults`. Override them on `Envi
 
 Simulation time comes from ticks (and optional `ISimulationClock`). It is not wall-clock time.
 
+All environmental events are world-wide. Manual and scheduled triggers apply to every biome;
+there is no per-biome event target or biome selection in the UI.
+
 ## Resource modifiers
 
 Active events push a keyed entry onto `EnvironmentModifierStack`:
 
-- regen multiplier (product, optionally biome-filtered)
+- regen multiplier (product, applied to every biome)
 - water recharge multiplier
 - temperature delta (sum, clamped to [0, 1] with biome bias)
 
@@ -75,4 +78,4 @@ If the bridge is missing, resource events still run; damage/spawn/remove become 
 
 ## Tests
 
-`EnvironmentalEventTests` covers drought regen reduction, food-boom availability, modifier restore on end, wildfire single death, deterministic schedules, manager-not-owning-biology, and spawn/remove through lifecycle APIs.
+`EnvironmentalEventTests` covers global event damage, drought regen reduction, food-boom availability, modifier restore on end, wildfire single death, deterministic schedules, manager-not-owning-biology, and spawn/remove through lifecycle APIs.

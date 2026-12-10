@@ -19,6 +19,9 @@ namespace EvoLife.EditorTools
 
         public static void ApplySceneSetup()
         {
+            var previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
             EnsureLayers();
             ApplyPrefabLayer(PlantPrefabPath, SimulationLayers.ResourceNode);
             ApplyPrefabLayer(WaterPrefabPath, SimulationLayers.ResourceNode);
@@ -43,16 +46,80 @@ namespace EvoLife.EditorTools
             box.center = Vector3.zero;
             ground.transform.position = new Vector3(0f, -0.08f, 0f);
 
-            EnsureChild(null, "RuntimeCreatures", true);
-            var creatures = GameObject.Find("RuntimeCreatures").transform;
+            var demoRoot = EnsureChild(null, "EvoLifeDemo", true);
+            var systems = EnsureChild(demoRoot.transform, "Systems", false).transform;
+            var simulationSystems = GameObject.Find("SimulationSystems");
+            if (simulationSystems != null)
+            {
+                simulationSystems.name = "Simulation";
+                simulationSystems.transform.SetParent(systems, true);
+            }
+            var presentationSystems = GameObject.Find("PresentationSystems");
+            if (presentationSystems != null)
+            {
+                presentationSystems.name = "Presentation";
+                presentationSystems.transform.SetParent(systems, true);
+            }
+            var environmentSystems = GameObject.Find("Environment");
+            if (environmentSystems != null)
+            {
+                environmentSystems.name = "Environment";
+                environmentSystems.transform.SetParent(systems, true);
+            }
+            EnsureChild(systems, "AI", false);
+
+            var world = EnsureChild(demoRoot.transform, "World", false).transform;
+            var worldPresentation = GameObject.Find("WorldPresentation");
+            if (worldPresentation != null)
+            {
+                worldPresentation.name = "Decor";
+                worldPresentation.transform.SetParent(world, true);
+            }
+            ground.transform.SetParent(world, true);
+            var runtime = EnsureChild(demoRoot.transform, "Runtime", false).transform;
+            var legacyCreatures = GameObject.Find("RuntimeCreatures");
+            var creaturesObject = legacyCreatures != null
+                ? legacyCreatures
+                : EnsureChild(runtime, "Creatures", false);
+            creaturesObject.name = "Creatures";
+            creaturesObject.transform.SetParent(runtime, true);
+            var creatures = creaturesObject.transform;
             EnsureChild(creatures, "Herbivores", false);
             EnsureChild(creatures, "Predators", false);
-            EnsureChild(null, "PresentationAnchors", true);
+            EnsureChild(runtime, "Resources", false);
+            EnsureChild(runtime, "VFX", false);
+            var cameraRoot = EnsureChild(demoRoot.transform, "Cameras", false).transform;
+            var mainCamera = GameObject.Find("Main Camera");
+            if (mainCamera != null) mainCamera.transform.SetParent(cameraRoot, true);
+            ConfigurePresentationSun();
+            var uiRoot = EnsureChild(demoRoot.transform, "UI", false).transform;
+            var legacyUi = GameObject.Find("Agent10_UiCanvasHook");
+            if (legacyUi != null)
+            {
+                legacyUi.name = "GameHud";
+                legacyUi.transform.SetParent(uiRoot, true);
+            }
+            var legacyCamera = GameObject.Find("Agent10_CameraRigHook");
+            if (legacyCamera != null)
+            {
+                legacyCamera.name = "CameraRig";
+                legacyCamera.transform.SetParent(cameraRoot, true);
+            }
+            var anchors = GameObject.Find("PresentationAnchors");
+            if (anchors != null) anchors.transform.SetParent(world, true);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
             Debug.Log("EcosystemSceneCli.ApplySceneSetup completed. PlayableRadius=" + EcosystemWorldLayout.PlayableRadius);
+            }
+            finally
+            {
+                if (previousSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
         }
 
         static void EnsureLayers()
@@ -93,9 +160,10 @@ namespace EvoLife.EditorTools
             EditorUtility.SetDirty(prefab);
         }
 
-        static void EnsureChild(Transform parent, string name, bool allowRoot)
+        static GameObject EnsureChild(Transform parent, string name, bool allowRoot)
         {
-            var existing = GameObject.Find(name);
+            var existingTransform = parent != null ? parent.Find(name) : null;
+            var existing = existingTransform != null ? existingTransform.gameObject : GameObject.Find(name);
             if (existing != null)
             {
                 if (parent != null)
@@ -103,7 +171,7 @@ namespace EvoLife.EditorTools
                     existing.transform.SetParent(parent, true);
                 }
 
-                return;
+                return existing;
             }
 
             var go = new GameObject(name);
@@ -114,7 +182,28 @@ namespace EvoLife.EditorTools
             else if (!allowRoot)
             {
                 Object.DestroyImmediate(go);
+                return null;
             }
+            return go;
+        }
+
+        static void ConfigurePresentationSun()
+        {
+            var lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (var i = 0; i < lights.Length; i++)
+            {
+                var light = lights[i];
+                if (light == null || light.type != LightType.Directional) continue;
+                light.shadows = LightShadows.Soft;
+                light.shadowStrength = 0.88f;
+                light.shadowBias = 0.035f;
+                light.shadowNormalBias = 0.28f;
+                light.shadowNearPlane = 0.12f;
+                EditorUtility.SetDirty(light);
+                return;
+            }
+
+            Debug.LogWarning("EvoLifeDemo has no directional presentation light to configure.");
         }
     }
 }

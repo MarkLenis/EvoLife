@@ -4,6 +4,8 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using EvoLife.Common;
+using EvoLife.Environment;
+using EvoLife.Presentation;
 using EvoLife.Simulation;
 
 namespace EvoLife.UI
@@ -29,10 +31,15 @@ namespace EvoLife.UI
         [SerializeField] bool visible = true;
         [SerializeField] KeyCode toggleHudKey = KeyCode.H;
         [SerializeField] KeyCode togglePauseKey = KeyCode.P;
+        [SerializeField] KeyCode jumpDuskKey = KeyCode.LeftBracket;
+        [SerializeField] KeyCode jumpDawnKey = KeyCode.RightBracket;
 
-        readonly StringBuilder factBuilder = new StringBuilder(256);
+        readonly StringBuilder factBuilder = new StringBuilder(512);
         readonly CreatureHudInputs hudInputs = new CreatureHudInputs();
         readonly List<IAnalyticsCreatureView> liveViews = new List<IAnalyticsCreatureView>(96);
+        readonly DashboardChartSampler charts = new DashboardChartSampler();
+
+        DayNightManager dayNightManager;
 
         IReadOnlyDayNightState dayNight;
         IReadOnlySeasonState seasons;
@@ -43,16 +50,22 @@ namespace EvoLife.UI
         float nextCardRefreshAt;
         float nextEcosystemRefreshAt;
         string lastFacts;
+        string lastGenomeFacts;
         string actionFeedback = "Ready to experiment";
 
         public GameHudWidgets Widgets => widgets;
 
-        public void SetShowcaseMode(bool showcase)
+        /// <summary>
+        /// The HUD is world chrome, so it stays off the start screen. Visibility is the
+        /// player's H toggle combined with whether the launcher currently owns the display.
+        /// </summary>
+        void ApplyRootVisibility()
         {
-            if (widgets == null) return;
-            if (widgets.Card != null) widgets.Card.gameObject.SetActive(!showcase);
-            if (widgets.EcosystemLab != null) widgets.EcosystemLab.SetActive(!showcase);
+            if (widgets == null || widgets.Root == null) return;
+            widgets.Root.SetActive(visible && !DemoLaunchState.StartScreenVisible);
         }
+
+        void OnStartScreenVisibilityChanged(bool startScreenVisible) => ApplyRootVisibility();
 
         void Awake()
         {
@@ -63,31 +76,37 @@ namespace EvoLife.UI
                 SimulationSpeedPresets.PlayableCycle,
                 OnSpeedClicked,
                 OnTogglePause,
+                OnJumpDawn,
+                OnJumpDusk,
+                OnResetWorld,
                 OnPopulationChange,
                 OnEnvironmentChange);
             SetExperimentControlsAvailable();
-            widgets.Root.SetActive(visible);
+            ApplyRootVisibility();
             EnsureEventSystem();
             RefreshClockBadge();
             RefreshCard();
             RefreshEcosystem();
-            if (!Application.isBatchMode && GetComponent<DemoShowcaseDirector>() == null)
-                gameObject.AddComponent<DemoShowcaseDirector>().Configure(this, selectionController);
         }
 
         void OnEnable()
         {
+            DemoLaunchState.StartScreenVisibilityChanged += OnStartScreenVisibilityChanged;
+            ApplyRootVisibility();
             if (selectionController != null)
             {
                 selectionController.State.Changed += RefreshCard;
+                selectionController.SecondaryChanged += RefreshCard;
             }
         }
 
         void OnDisable()
         {
+            DemoLaunchState.StartScreenVisibilityChanged -= OnStartScreenVisibilityChanged;
             if (selectionController != null)
             {
                 selectionController.State.Changed -= RefreshCard;
+                selectionController.SecondaryChanged -= RefreshCard;
             }
         }
 
@@ -96,15 +115,22 @@ namespace EvoLife.UI
             if (Input.GetKeyDown(toggleHudKey))
             {
                 visible = !visible;
-                if (widgets != null && widgets.Root != null)
-                {
-                    widgets.Root.SetActive(visible);
-                }
+                ApplyRootVisibility();
             }
 
             if (Input.GetKeyDown(togglePauseKey))
             {
                 OnTogglePause();
+            }
+
+            if (Input.GetKeyDown(jumpDuskKey))
+            {
+                OnJumpDusk();
+            }
+
+            if (Input.GetKeyDown(jumpDawnKey))
+            {
+                OnJumpDawn();
             }
 
             if (!visible)
@@ -139,6 +165,45 @@ namespace EvoLife.UI
             SimulationControlPresenter.SetSpeed(clock, scale);
             SimulationControlPresenter.Resume(clock);
             RefreshClockBadge();
+        }
+
+        void OnJumpDawn()
+        {
+            ResolveDayNightManager();
+            if (dayNightManager == null)
+            {
+                actionFeedback = "Day/night unavailable";
+                RefreshEcosystem();
+                return;
+            }
+
+            dayNightManager.JumpToDawn();
+            actionFeedback = "Jumped to dawn";
+            RefreshClockBadge();
+            RefreshEcosystem();
+        }
+
+        void OnJumpDusk()
+        {
+            ResolveDayNightManager();
+            if (dayNightManager == null)
+            {
+                actionFeedback = "Day/night unavailable";
+                RefreshEcosystem();
+                return;
+            }
+
+            dayNightManager.JumpToDusk();
+            actionFeedback = "Jumped to dusk";
+            RefreshClockBadge();
+            RefreshEcosystem();
+        }
+
+        void OnResetWorld()
+        {
+            actionFeedback = "Resetting world…";
+            RefreshEcosystem();
+            DemoWorldReloader.ReloadPreservingLaunchState();
         }
 
         void OnTogglePause()
@@ -238,6 +303,10 @@ namespace EvoLife.UI
             widgets.DayProgressFill.color = widgets.PhaseLabel.color;
             widgets.SpeedLabel.text = model.SpeedLabel;
             widgets.PauseToggleLabel.text = model.IsPaused ? "Resume" : "Pause";
+            if (widgets.SeedLabel != null)
+            {
+                widgets.SeedLabel.text = DemoWorldFingerprint.FormatHudLabel();
+            }
 
             var buttons = widgets.SpeedButtons;
             for (var i = 0; i < buttons.Length; i++)
@@ -272,6 +341,7 @@ namespace EvoLife.UI
             if (!model.HasSelection)
             {
                 lastFacts = null;
+                lastGenomeFacts = null;
                 return;
             }
 
@@ -287,11 +357,58 @@ namespace EvoLife.UI
             }
 
             widgets.Status.text = model.StatusLine;
-            var facts = FormatFacts(model);
+            var facts = FormatFacts(model.Facts);
             if (facts != lastFacts)
             {
                 widgets.Facts.text = facts;
                 lastFacts = facts;
+            }
+
+            var genome = FormatFacts(model.GenomeFacts);
+            if (genome != lastGenomeFacts)
+            {
+                if (widgets.GenomeFacts != null)
+                {
+                    widgets.GenomeFacts.text = genome;
+                }
+
+                lastGenomeFacts = genome;
+            }
+
+            RefreshComparePanel();
+        }
+
+        void RefreshComparePanel()
+        {
+            if (widgets == null || selectionController == null)
+            {
+                return;
+            }
+
+            var compare = CreatureComparePresenter.Build(
+                ResolveSelection(),
+                selectionController.SecondarySnapshot);
+            var show = compare.HasComparison;
+            if (widgets.GenomeHeader != null)
+            {
+                widgets.GenomeHeader.gameObject.SetActive(!show);
+            }
+
+            if (widgets.GenomeFacts != null)
+            {
+                widgets.GenomeFacts.gameObject.SetActive(!show);
+            }
+
+            if (widgets.CompareTitle != null)
+            {
+                widgets.CompareTitle.gameObject.SetActive(show);
+                widgets.CompareTitle.text = compare.Title;
+            }
+
+            if (widgets.CompareFacts != null)
+            {
+                widgets.CompareFacts.gameObject.SetActive(show);
+                widgets.CompareFacts.text = show ? compare.Body : "";
             }
         }
 
@@ -313,12 +430,35 @@ namespace EvoLife.UI
                 lifecycleHub != null ? lifecycleHub.DeathsByCause : null);
             widgets.PopulationTitle.text = model.PopulationTitle;
             widgets.SpeciesBreakdown.text = model.SpeciesBreakdown;
+            if (widgets.BirthNames != null) widgets.BirthNames.text = model.BirthNames;
+            if (widgets.BirthCounts != null) widgets.BirthCounts.text = model.BirthCounts;
+            if (widgets.MortalityNames != null) widgets.MortalityNames.text = model.MortalityNames;
+            if (widgets.MortalityCounts != null) widgets.MortalityCounts.text = model.MortalityCounts;
             widgets.SeasonLabel.text = model.SeasonLabel;
             widgets.SeasonDetails.text = model.SeasonDetails;
             widgets.SeasonProgressFill.color = GameHudBuilder.SeasonColor(model.Season);
             GameHudBuilder.ApplyFill(widgets.SeasonProgressFill.rectTransform, model.NormalizedSeason);
             widgets.ActiveEvents.text = "Active: " + model.ActiveEvents;
             widgets.ActionFeedback.text = actionFeedback;
+            if (widgets.PopulationSparklines != null)
+            {
+                var dashboard = DashboardPresenter.Build(new DashboardInputs
+                {
+                    Population = populationTracker,
+                    Clock = clock,
+                    LiveViews = liveViews
+                });
+                charts.TrySample(
+                    clock != null ? clock.SimulationTimeSeconds : 0f,
+                    dashboard,
+                    DashboardChartSampler.DefaultIntervalSeconds,
+                    null);
+                widgets.PopulationSparklines.text =
+                    "Prey " + charts.HerbivoreSparkline()
+                    + "   Pred " + charts.PredatorSparkline()
+                    + "   B " + charts.BirthsSparkline()
+                    + "   D " + charts.DeathsSparkline();
+            }
 
             for (var i = 0; i < widgets.EnvironmentButtons.Length
                 && i < EventPanelPresenter.TriggerableKinds.Length; i++)
@@ -328,23 +468,25 @@ namespace EvoLife.UI
             }
         }
 
-        string FormatFacts(CreatureHudModel model)
+        string FormatFacts(HudFact[] facts)
         {
             factBuilder.Length = 0;
-            if (model.Facts == null)
+            if (facts == null)
             {
                 return "";
             }
 
-            for (var i = 0; i < model.Facts.Length; i++)
+            for (var i = 0; i < facts.Length; i++)
             {
-                factBuilder.Append(model.Facts[i].Label);
+                factBuilder.Append(facts[i].Label);
                 factBuilder.Append(": ");
-                factBuilder.AppendLine(model.Facts[i].Value);
+                factBuilder.AppendLine(facts[i].Value);
             }
 
             return factBuilder.ToString();
         }
+
+        string FormatFacts(CreatureHudModel model) => FormatFacts(model?.Facts);
 
         SelectedCreatureSnapshot ResolveSelection()
         {
@@ -376,6 +518,7 @@ namespace EvoLife.UI
             }
 
             dayNight = dayNightBehaviour as IReadOnlyDayNightState ?? FindInterface<IReadOnlyDayNightState>();
+            ResolveDayNightManager();
             seasons = seasonBehaviour as IReadOnlySeasonState ?? FindInterface<IReadOnlySeasonState>();
             populationCommands = populationCommandsBehaviour as IEnvironmentalPopulationCommands
                 ?? FindInterface<IEnvironmentalPopulationCommands>();
@@ -410,6 +553,14 @@ namespace EvoLife.UI
             }
         }
 
+        void ResolveDayNightManager()
+        {
+            if (dayNightManager == null)
+            {
+                dayNightManager = dayNightBehaviour as DayNightManager ?? FindObjectOfType<DayNightManager>();
+            }
+        }
+
         static T FindInterface<T>() where T : class
         {
             var behaviours = FindObjectsOfType<MonoBehaviour>();
@@ -441,6 +592,10 @@ namespace EvoLife.UI
     {
         public string PopulationTitle;
         public string SpeciesBreakdown;
+        public string BirthNames;
+        public string BirthCounts;
+        public string MortalityNames;
+        public string MortalityCounts;
         public SeasonKind Season;
         public string SeasonLabel;
         public string SeasonDetails;
@@ -471,6 +626,10 @@ namespace EvoLife.UI
                     + " ALIVE  ·  " + activeCarcasses.ToString(CultureInfo.InvariantCulture) + " CARCASSES",
                 SpeciesBreakdown = BuildSpeciesBreakdown(
                     population, liveViews, herbivores, predators, births, deaths, deathsByCause),
+                BirthNames = BuildBirthNames(),
+                BirthCounts = BuildBirthCounts(population),
+                MortalityNames = BuildMortalityNames(),
+                MortalityCounts = BuildMortalityCounts(deathsByCause),
                 Season = seasons != null ? seasons.Season : SeasonKind.Spring,
                 SeasonLabel = seasons != null
                     ? seasons.Season + "  ·  "
@@ -589,20 +748,84 @@ namespace EvoLife.UI
                 builder.Append(" / Removed " + interventions.Removed.ToString(CultureInfo.InvariantCulture));
             }
 
-            if (deathsByCause == null || deathsByCause.Count == 0) return;
-            builder.AppendLine();
-            builder.Append("Causes: ");
-            var first = true;
-            var causes = (DeathCause[])System.Enum.GetValues(typeof(DeathCause));
-            for (var i = 0; i < causes.Length; i++)
+        }
+
+        /// <summary>
+        /// The mortality readout is always rendered in full, zeros included. A cause reading
+        /// zero is a result worth seeing — suppressing it is what made the breakdown vanish
+        /// on a healthy run.
+        /// </summary>
+        static readonly DeathCause[] ReportedCauses =
+        {
+            DeathCause.Predation,
+            DeathCause.Starvation,
+            DeathCause.Dehydration,
+            DeathCause.OldAge,
+            DeathCause.Environmental,
+        };
+
+        public static string DescribeCause(DeathCause cause)
+        {
+            switch (cause)
             {
-                if (!deathsByCause.TryGetValue(causes[i], out var count) || count <= 0) continue;
-                if (!first) builder.Append(", ");
-                builder.Append(causes[i]);
-                builder.Append(' ');
-                builder.Append(count.ToString(CultureInfo.InvariantCulture));
-                first = false;
+                case DeathCause.Predation: return "Predation";
+                case DeathCause.Starvation: return "Starvation (hunger)";
+                case DeathCause.Dehydration: return "Dehydration (thirst)";
+                case DeathCause.OldAge: return "Old age";
+                case DeathCause.Environmental: return "Environmental";
+                default: return "Unknown";
             }
+        }
+
+        static string BuildBirthNames() => "Prey" + System.Environment.NewLine + "Predators";
+
+        /// <summary>
+        /// Cumulative births per role. These are registrations, so the founder generation is
+        /// included — the count starts at the initial population rather than at zero.
+        /// </summary>
+        static string BuildBirthCounts(IPopulationSnapshot population)
+        {
+            var prey = 0;
+            var predators = 0;
+            if (population is ISpeciesPopulationSnapshot bySpecies)
+            {
+                var rows = bySpecies.Species;
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    if (rows[i].Role == CreatureRole.Predator) predators += rows[i].Births;
+                    else prey += rows[i].Births;
+                }
+            }
+
+            return prey.ToString(CultureInfo.InvariantCulture)
+                + System.Environment.NewLine
+                + predators.ToString(CultureInfo.InvariantCulture);
+        }
+
+        static string BuildMortalityNames()
+        {
+            var builder = new StringBuilder(160);
+            for (var i = 0; i < ReportedCauses.Length; i++)
+            {
+                if (i > 0) builder.AppendLine();
+                builder.Append(DescribeCause(ReportedCauses[i]));
+            }
+
+            return builder.ToString();
+        }
+
+        static string BuildMortalityCounts(IReadOnlyDictionary<DeathCause, int> deathsByCause)
+        {
+            var builder = new StringBuilder(64);
+            for (var i = 0; i < ReportedCauses.Length; i++)
+            {
+                if (i > 0) builder.AppendLine();
+                var count = 0;
+                if (deathsByCause != null) deathsByCause.TryGetValue(ReportedCauses[i], out count);
+                builder.Append(count.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return builder.ToString();
         }
 
         static int CountRole(IReadOnlyList<IAnalyticsCreatureView> liveViews, CreatureRole role)

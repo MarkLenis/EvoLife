@@ -31,6 +31,7 @@ namespace EvoLife.Presentation
         [SerializeField] EnvironmentalEventManager events;
         [SerializeField] PresentationWorldBuilder worldBuilder;
         [SerializeField] DayNightLightingPresenter lighting;
+        [SerializeField] PresentationAtmosphere atmosphere;
         [SerializeField] SeasonPresentationAdapter seasonPresentation;
         [SerializeField] EnvironmentalEventVisualAdapter eventVisuals;
         [SerializeField] BiomeGroundPresenter ground;
@@ -43,10 +44,74 @@ namespace EvoLife.Presentation
         [SerializeField] GameObject predatorPrefabOverride;
         [SerializeField] GameObject plantPrefabOverride;
         [SerializeField] GameObject waterPrefabOverride;
+        [SerializeField] PresentationPolicyCatalog policyCatalog;
 
         bool wired;
+        DemoPolicyMode activePolicy = DemoPolicyMode.ScriptedBaseline;
 
-        void Awake() => Wire();
+        public bool IsWired => wired;
+
+        void Awake()
+        {
+            RestoreShowcaseFullscreen();
+
+            if (policyCatalog == null)
+                policyCatalog = PresentationPolicyCatalog.LoadDefault();
+
+            var commandPolicy = CommandLineString("-evolifeDemoPolicy", "");
+            var headlessLaunch = Application.isBatchMode;
+#if UNITY_EDITOR
+            headlessLaunch &= !DemoLaunchState.ForceInteractiveSelectionForTests;
+#endif
+            if (headlessLaunch || !string.IsNullOrWhiteSpace(commandPolicy))
+            {
+                var mode = string.Equals(commandPolicy, "ppo", System.StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(commandPolicy, "learned", System.StringComparison.OrdinalIgnoreCase)
+                    ? DemoPolicyMode.LearnedPpo
+                    : DemoPolicyMode.ScriptedBaseline;
+                DemoLaunchState.Select(new DemoLaunchOptions(
+                    mode,
+                    CommandLineInt("-evolifeDemoSeed", 42),
+                    Application.isBatchMode ? DemoLaunchPurpose.Evaluation : DemoLaunchPurpose.Showcase));
+            }
+
+            var waitsForInteractiveSelection = !DemoLaunchState.HasSelection
+                && !headlessLaunch
+                && string.IsNullOrWhiteSpace(commandPolicy);
+            if (waitsForInteractiveSelection)
+            {
+                // Keep one-shot Start methods dormant until the user chooses a policy.
+                // Otherwise Unity builds the serialized 20-unit placeholder world and
+                // misses founder spawning before Wire configures the full demo.
+                ResolveReferences();
+                if (worldBuilder != null) worldBuilder.enabled = false;
+                if (ecosystem != null) ecosystem.enabled = false;
+            }
+
+            var launcher = GetComponent<DemoPolicyLauncher>() ?? gameObject.AddComponent<DemoPolicyLauncher>();
+            launcher.Configure(this, policyCatalog, !DemoLaunchState.HasSelection && !headlessLaunch);
+            if (DemoLaunchState.HasSelection || headlessLaunch) Wire();
+        }
+
+        static void RestoreShowcaseFullscreen()
+        {
+#if !UNITY_EDITOR
+            if (Application.isBatchMode || HasCommandLineOption("-screen-fullscreen")) return;
+            var display = Display.main;
+            Screen.SetResolution(
+                Mathf.Max(1, display.systemWidth),
+                Mathf.Max(1, display.systemHeight),
+                FullScreenMode.FullScreenWindow);
+#endif
+        }
+
+        static bool HasCommandLineOption(string option)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], option, System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
 
         public void Wire()
         {
@@ -56,7 +121,6 @@ namespace EvoLife.Presentation
             }
 
             ResolveReferences();
-            EnsureShowcasePresentation();
             if (GetComponent<CarcassCensus>() == null)
             {
                 gameObject.AddComponent<CarcassCensus>();
@@ -64,12 +128,31 @@ namespace EvoLife.Presentation
             var templates = EnsureTemplates();
             var runtime = EnsureRuntimeFolders();
             var config = ScriptableObject.CreateInstance<SimulationConfig>();
-            var requestedSeed = CommandLineInt("-evolifeDemoSeed", config.RandomSeed);
+            var launch = DemoLaunchState.HasSelection
+                ? DemoLaunchState.Current
+                : new DemoLaunchOptions(DemoPolicyMode.ScriptedBaseline, config.RandomSeed, DemoLaunchPurpose.Evaluation);
+            var requestedSeed = CommandLineInt("-evolifeDemoSeed", launch.Seed);
             var demoExperiment = config.ToExperimentConfiguration();
             demoExperiment.RandomSeed = requestedSeed;
+            activePolicy = launch.Policy;
+            var modelError = policyCatalog == null ? "No PresentationPolicyCatalog was found." : null;
+            if (activePolicy == DemoPolicyMode.LearnedPpo
+                && (policyCatalog == null || !policyCatalog.IsReadyForInference(out modelError)))
+            {
+                Debug.LogWarning("PPO presentation mode unavailable; using scripted baseline. " + modelError);
+                activePolicy = DemoPolicyMode.ScriptedBaseline;
+            }
+            var policyKind = activePolicy == DemoPolicyMode.LearnedPpo
+                ? AgentPolicyKind.LearnedPpo
+                : AgentPolicyKind.ScriptedBaseline;
+            demoExperiment.HerbivorePolicy = policyKind;
+            demoExperiment.PredatorPolicy = policyKind;
+            demoExperiment.ModelId = activePolicy == DemoPolicyMode.LearnedPpo && policyCatalog != null
+                ? policyCatalog.TrainingRun + "/" + policyCatalog.CheckpointStep
+                : "scripted-baseline";
             // Generated predator and prey speed ranges overlap. A modest demo-only bias
             // lets a coordinated chase close without touching training configuration.
-            demoExperiment.PredatorSpeedBias = 0.85f;
+            demoExperiment.PredatorSpeedBias = EcosystemWorldLayout.PresentationPredatorSpeedBias;
             config.ApplyExperiment(demoExperiment);
             var herbivoreCount = fullLoadBenchmark ? 80 : Mathf.Max(0, herbivores);
             var predatorCount = fullLoadBenchmark ? 12 : Mathf.Max(0, predators);
@@ -77,22 +160,33 @@ namespace EvoLife.Presentation
             config.Ecosystem.Mode = EcosystemMode.Persistent;
             config.Ecosystem.TrainingRespawnEnabled = false;
             config.Ecosystem.FounderSpawnRadius = 12f;
-            config.Ecosystem.MaxHerbivores = 80;
-            config.Ecosystem.MaxPredators = 12;
+            // Uncapped: ReproductionSystem.IsAtCap treats a non-positive cap as no limit, so
+            // population is bounded by biology (forage, water, predation, age) rather than by
+            // an arbitrary ceiling. Growth is therefore unbounded by design — see the note in
+            // PRESENTATION.md about 80/12 being presentation defaults, not performance limits.
+            config.Ecosystem.MaxHerbivores = 0;
+            config.Ecosystem.MaxPredators = 0;
             WorldBoundsState.Configure(Vector3.zero, EcosystemWorldLayout.PlayableRadius);
 
             var vitals = ScriptableObject.CreateInstance<SpeciesVitalsDefinition>();
+            var seeds = config.ToExperimentConfiguration().Seeds;
+            var layout = EcosystemWorldLayout.CreateSeededLayout(
+                seeds.WaterPlacement,
+                seeds.PlantPlacement,
+                seeds.FounderPositions,
+                fullLoadBenchmark);
+            DemoWorldFingerprint.Capture(requestedSeed, layout);
+            EnsureShowcasePresentation(layout.WaterSites);
             if (resourceManager != null)
             {
-                var seeds = config.ToExperimentConfiguration().Seeds;
-                var waterPositions = DemoBiomeLayout.WaterPositions();
+                var waterPositions = layout.WaterPositions();
                 resourceManager.Configure(
                     registry != null ? registry : resourceManager.Registry,
                     DemoBiomeLayout.CreateSpawnSettings(seeds.PlantPlacement),
                     DemoBiomeLayout.CreateZones(),
                     waterPositions.Count,
                     waterPositions,
-                    EcosystemWorldLayout.FoodPatches,
+                    layout.FoodPatches,
                     seeds.WaterPlacement);
                 resourceManager.SetPresentationPrefabs(templates.Plant, templates.Water);
                 resourceManager.PlaceOnStart = false;
@@ -125,12 +219,11 @@ namespace EvoLife.Presentation
                     dayNight,
                     events,
                     environmentalCreatures);
-                ecosystem.ApplyEnvironmentOnStart = true;
-                ecosystem.SpawnFoundersOnStart = true;
-                var clusters = new List<FounderClusterSpec>();
-                clusters.AddRange(EcosystemWorldLayout.CreateHerbivoreClusters(fullLoadBenchmark));
-                clusters.AddRange(EcosystemWorldLayout.CreatePredatorClusters(fullLoadBenchmark));
-                ecosystem.SetFounderClusters(clusters);
+                // Bootstrap initializes explicitly so interactive and command-line launch
+                // use one deterministic path and never depend on Start ordering.
+                ecosystem.ApplyEnvironmentOnStart = false;
+                ecosystem.SpawnFoundersOnStart = false;
+                ecosystem.SetFounderClusters(layout.AllClusters());
             }
 
             if (runner != null)
@@ -172,6 +265,17 @@ namespace EvoLife.Presentation
                 lighting.BindSun(sun);
                 dayNight?.BindLightingHook(lighting);
             }
+            if (atmosphere != null)
+            {
+                atmosphere.BindSun(sun);
+                dayNight?.BindLightingHook(atmosphere);
+            }
+
+            var motes = GetComponent<AmbientMotePresenter>();
+            if (motes != null)
+            {
+                dayNight?.BindLightingHook(motes);
+            }
 
             seasonPresentation?.Bind(seasons, ground, sun);
 
@@ -182,8 +286,19 @@ namespace EvoLife.Presentation
 
             if (eventVisuals != null)
             {
-                eventVisuals.Bind(events, ground);
+                eventVisuals.Bind(events, ground, atmosphere, worldRoot);
             }
+
+            var behaviorMonitor = GetComponent<BehaviorTelemetryMonitor>()
+                ?? gameObject.AddComponent<BehaviorTelemetryMonitor>();
+            behaviorMonitor.Configure(
+                clock,
+                dayNight,
+                lifecycleHub,
+                population,
+                requestedSeed,
+                activePolicy,
+                CommandLineString("-evolifeBehaviorReport", ""));
 
             var soakDays = CommandLineInt("-evolifeSoakDays", 0);
             if (soakDays > 0)
@@ -210,7 +325,46 @@ namespace EvoLife.Presentation
                 capture.Configure(captureDirectory);
             }
 
+            var nightStillsDirectory = CommandLineString("-evolifeNightStills", "");
+            if (!string.IsNullOrWhiteSpace(nightStillsDirectory))
+            {
+                var nightStills = GetComponent<NightMoonStillsCapture>()
+                    ?? gameObject.AddComponent<NightMoonStillsCapture>();
+                nightStills.Configure(nightStillsDirectory);
+            }
+
             wired = true;
+            if (ecosystem != null)
+            {
+                ecosystem.ApplyExperimentSettings();
+                ecosystem.ApplyStandaloneEnvironment();
+                ecosystem.SpawnFounders();
+                ecosystem.enabled = true;
+            }
+            if (worldBuilder != null)
+            {
+                worldBuilder.Build();
+                worldBuilder.enabled = true;
+            }
+
+            if (population == null || population.HerbivoreCount <= 0 || population.PredatorCount <= 0)
+            {
+                Debug.LogError("EvoLife demo initialization failed: expected non-zero herbivore and predator founders.");
+            }
+            else
+            {
+                var census = resourceManager != null ? resourceManager.CaptureCensus() : default;
+                Debug.Log(
+                    "EVOLIFE_DEMO_READY policy=" + activePolicy
+                    + " seed=" + requestedSeed
+                    + " herbivores=" + population.HerbivoreCount
+                    + " predators=" + population.PredatorCount
+                    + " plants=" + census.PlantCount
+                    + " waters=" + census.WaterSourceCount
+                    + " world_radius=" + (resourceManager != null ? resourceManager.SpawnSettings.WorldRadius : 0f)
+                    + " ground_meshes=" + (worldBuilder != null && worldBuilder.Ground != null
+                        ? worldBuilder.Ground.GroundCount : 0));
+            }
         }
 
         static string CommandLineString(string name, string fallback)
@@ -246,31 +400,70 @@ namespace EvoLife.Presentation
             if (spawner != null) spawner.Spawned -= OnCreatureSpawned;
         }
 
-        static void OnCreatureSpawned(GameObject instance)
+        void OnCreatureSpawned(GameObject instance)
         {
-            if (instance == null || Application.isBatchMode) return;
-            if (instance.GetComponent<CreatureVfxPresenter>() == null)
+            if (instance == null) return;
+            if (!Application.isBatchMode && instance.GetComponent<CreatureVfxPresenter>() == null)
                 instance.AddComponent<CreatureVfxPresenter>();
+            var parentFollow = instance.GetComponent<JuvenileParentFollowPresenter>();
+            if (parentFollow == null)
+            {
+                parentFollow = instance.AddComponent<JuvenileParentFollowPresenter>();
+            }
+
+            parentFollow.BindLifecycle(lifecycleHub);
+            var identity = instance.GetComponent<CreatureIdentity>();
+            var vitals = instance.GetComponent<CreatureVitals>();
+            if (vitals != null)
+            {
+                // Keep critical needs and their planner response fully visible, but
+                // prevent a short run of failed hunts or a missed water approach from
+                // removing half the showcase population within two seasons.
+                var predator = identity != null && identity.Role == CreatureRole.Predator;
+                vitals.ApplyCriticalNeedDamageScale(
+                    predator ? 0.35f : 0.65f,
+                    predator ? 0.45f : 0.65f);
+            }
+            var brain = instance.GetComponent<CreatureBrain>();
+            brain?.SetObservationSchemaVersion(CreatureObservationSchemaV4.Version);
             var locomotion = instance.GetComponent<PlanarMoveActionExecutor>();
-            locomotion?.ConfigureDemoNavigation(true, true);
+            locomotion?.ConfigureDemoNavigation(false, false);
             var intent = instance.GetComponent<EcologicalIntentController>();
-            intent?.ConfigureDemoEscapeAssist(true);
-            if (instance.GetComponentInChildren<CreatureAnimationPresenter>(true) == null)
+            intent?.ConfigureDemoEscapeAssist(false);
+            if (activePolicy == DemoPolicyMode.LearnedPpo && policyCatalog != null)
+            {
+                var agent = instance.GetComponent<EvoLifeCreatureAgent>();
+                var error = identity == null ? "CreatureIdentity is missing." : null;
+                if (identity == null || !policyCatalog.TryConfigure(agent, identity.Role, out error))
+                {
+                    Debug.LogError("Could not configure presentation PPO for " + instance.name + ": " + error);
+                    brain?.SetPolicyKind(AgentPolicyKind.ScriptedBaseline);
+                }
+            }
+            if (!Application.isBatchMode
+                && instance.GetComponentInChildren<CreatureAnimationPresenter>(true) == null)
             {
                 var animator = instance.GetComponentInChildren<Animator>(true);
                 instance.AddComponent<CreatureAnimationPresenter>().Configure(animator);
             }
         }
 
-        void EnsureShowcasePresentation()
+        void EnsureShowcasePresentation(IReadOnlyList<WaterSiteSpec> waterSites = null)
         {
             if (Application.isBatchMode) return;
             var cam = Camera.main;
             if (cam != null && cam.GetComponent<EcosystemCameraDirector>() == null)
                 cam.gameObject.AddComponent<EcosystemCameraDirector>();
             var labels = GetComponent<BiomeWorldLabels>() ?? gameObject.AddComponent<BiomeWorldLabels>();
-            labels.Build();
+            labels.Build(waterSites);
             labels.SetVisible(false);
+            if (GetComponent<PresentationPostProcessing>() == null)
+                gameObject.AddComponent<PresentationPostProcessing>();
+            atmosphere = GetComponent<PresentationAtmosphere>() ?? gameObject.AddComponent<PresentationAtmosphere>();
+            if (GetComponent<AmbientWildlifePresenter>() == null)
+                gameObject.AddComponent<AmbientWildlifePresenter>();
+            if (GetComponent<AmbientMotePresenter>() == null)
+                gameObject.AddComponent<AmbientMotePresenter>();
         }
 
         void ResolveReferences()
@@ -296,6 +489,7 @@ namespace EvoLife.Presentation
             events = events != null ? events : FindObjectOfType<EnvironmentalEventManager>();
             worldBuilder = worldBuilder != null ? worldBuilder : GetComponent<PresentationWorldBuilder>() ?? FindObjectOfType<PresentationWorldBuilder>();
             lighting = lighting != null ? lighting : GetComponent<DayNightLightingPresenter>() ?? FindObjectOfType<DayNightLightingPresenter>();
+            atmosphere = atmosphere != null ? atmosphere : GetComponent<PresentationAtmosphere>() ?? FindObjectOfType<PresentationAtmosphere>();
             seasonPresentation = seasonPresentation != null
                 ? seasonPresentation
                 : GetComponent<SeasonPresentationAdapter>() ?? gameObject.AddComponent<SeasonPresentationAdapter>();
@@ -303,12 +497,22 @@ namespace EvoLife.Presentation
             ground = ground != null ? ground : GetComponent<BiomeGroundPresenter>() ?? FindObjectOfType<BiomeGroundPresenter>();
             if (sun == null)
             {
-                sun = FindObjectOfType<Light>();
+                var lights = FindObjectsOfType<Light>();
+                for (var i = 0; i < lights.Length; i++)
+                {
+                    // The night key is spawned at runtime by the lighting presenter; never
+                    // let a re-resolve adopt it as the sun.
+                    if (lights[i] == null || lights[i].name == DayNightLightingPresenter.MoonLightName) continue;
+                    sun = lights[i];
+                    break;
+                }
             }
 
             if (worldRoot == null)
             {
-                var found = GameObject.Find("WorldPresentation");
+                var found = GameObject.Find("EvoLifeDemo/World/Decor")
+                    ?? GameObject.Find("WorldPresentation")
+                    ?? GameObject.Find("Decor");
                 worldRoot = found != null ? found.transform : transform;
             }
         }
@@ -339,11 +543,26 @@ namespace EvoLife.Presentation
 
         RuntimeFolders EnsureRuntimeFolders()
         {
-            var creatures = GameObject.Find("RuntimeCreatures");
-            if (creatures == null)
+            var runtime = GameObject.Find("Runtime") ?? new GameObject("Runtime");
+            var creatures = GameObject.Find("RuntimeCreatures") ?? GameObject.Find("Runtime/Creatures");
+            if (creatures == null) creatures = new GameObject("Creatures");
+            creatures.name = "Creatures";
+            creatures.transform.SetParent(runtime.transform, true);
+
+            var resourcesRoot = runtime.transform.Find("Resources");
+            if (resourcesRoot == null)
             {
-                creatures = new GameObject("RuntimeCreatures");
+                resourcesRoot = new GameObject("Resources").transform;
+                resourcesRoot.SetParent(runtime.transform, false);
             }
+            var vfxRoot = runtime.transform.Find("VFX");
+            if (vfxRoot == null)
+            {
+                vfxRoot = new GameObject("VFX").transform;
+                vfxRoot.SetParent(runtime.transform, false);
+            }
+            if (!Application.isBatchMode && vfxRoot.GetComponent<CreatureVfxPool>() == null)
+                vfxRoot.gameObject.AddComponent<CreatureVfxPool>();
 
             var herbivores = creatures.transform.Find("Herbivores");
             if (herbivores == null)

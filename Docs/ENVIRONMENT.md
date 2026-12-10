@@ -80,11 +80,11 @@ Exposed on `IReadOnlyDayNightState`:
 
 Optional `IDayNightLightingHook` sinks can react to updates. The demo scene binds `DayNightLightingPresenter` through `DayNightManager.BindLightingHook`. No lighting implementation is required for training.
 
-## Observation seam (PPO schema unchanged)
+## Observation seam
 
-**CreatureObservationSchema v2 remains size 31.** Time of day is not appended to the training vector.
+Presentation and recurrent curriculum runs use **CreatureObservationSchema v3, size 72**. It contains the original 31-value core plus goal, locomotion, group/separation, walkability/water, time, season, temperature, and forage context.
 
-`EvoLife.AI.EnvironmentObservationSource` is an optional 2-float contextual source (`time_of_day`, `temperature`). It is **not** wired into `CompositeObservationSource`. To add it to PPO later: bump the schema version, update Training YAML, and update all observation tests.
+`EvoLife.AI.EnvironmentObservationSource` remains the legacy two-float adapter. V3 obtains environmental context through `GoalConditionedObservationSource`; changing its ordered layout requires a new schema version, matching YAML/models, and contract tests.
 
 ## Analytics contracts
 

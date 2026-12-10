@@ -5,13 +5,18 @@ param(
     [int]$Seed = 42,
     [ValidateRange(1, 100)][int]$TimeScale = 20,
     [ValidateRange(5, 120)][int]$MaxMinutes = 30,
+    [ValidateRange(1, 2)][int]$SemanticRevision = 2,
     [string]$BuildPath,
     [switch]$Rebuild
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if ([string]::IsNullOrWhiteSpace($BuildPath)) { $BuildPath = Join-Path $root 'Training\build\EvoLifeTraining.exe' }
-$demoDirectory = Join-Path $root "Training\Demonstrations\$Role"
+$demoDirectory = if ($SemanticRevision -eq 2) {
+    Join-Path $root "Training\Demonstrations\semantic_v3r2\$Role"
+} else {
+    Join-Path $root "Training\Demonstrations\$Role"
+}
 New-Item -ItemType Directory -Path $demoDirectory -Force | Out-Null
 if ($Rebuild -or -not (Test-Path -LiteralPath $BuildPath)) {
     & (Join-Path $PSScriptRoot 'build_training_environment.ps1') -OutputPath $BuildPath

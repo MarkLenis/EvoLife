@@ -60,6 +60,13 @@ namespace EvoLife.AI
         bool hasThreatDistance;
         bool migrationArrivalRewarded;
         Common.AnimalIntentKind previousIntent;
+        float huntNoProgressSeconds;
+        float safeHoldSeconds;
+        float postFleeRecoverySeconds;
+        float previousGroupDistance;
+        bool hasPreviousGroupDistance;
+        bool escapeCompletionRewarded;
+        bool predatorFeedRewarded;
         [SerializeField] bool deterministicHeuristic;
         [SerializeField, HideInInspector] int configuredObservationSize;
         ScriptedBaselinePolicy heuristicPolicy;
@@ -95,6 +102,7 @@ namespace EvoLife.AI
 #endif
 
         public int CompletedEpisodeCount => completedEpisodeCount;
+        public string ConfiguredModelId { get; private set; } = "";
 
         public bool TryCopyLastObservations(float[] destination)
         {
@@ -177,14 +185,42 @@ namespace EvoLife.AI
 
 #if EVOLIFE_MLAGENTS
         /// <summary>Assigns the standalone model before Agent initialization.</summary>
-        public void ConfigureInference(ModelAsset model, string modelId)
+        public void ConfigureInference(
+            ModelAsset model,
+            string modelId,
+            InferenceDevice inferenceDevice = InferenceDevice.Default,
+            int decisionPeriod = 5,
+            int decisionStep = 0)
         {
             if (model == null) throw new System.ArgumentNullException(nameof(model));
             var parameters = GetComponent<BehaviorParameters>();
             if (parameters == null) throw new System.InvalidOperationException("BehaviorParameters is required.");
-            parameters.Model = model;
-            parameters.BehaviorType = BehaviorType.InferenceOnly;
-            parameters.BehaviorName = string.IsNullOrWhiteSpace(modelId) ? BehaviorName : modelId;
+            var requester = GetComponent<DecisionRequester>();
+            if (requester == null)
+            {
+                requester = gameObject.AddComponent<DecisionRequester>();
+            }
+            requester.DecisionPeriod = Mathf.Clamp(decisionPeriod, 1, 20);
+            requester.DecisionStep = Mathf.Clamp(decisionStep, 0, requester.DecisionPeriod - 1);
+            requester.TakeActionsBetweenDecisions = true;
+            ApplyBehaviorConfiguration();
+            // Inactive authoring/training templates have not run Agent.OnEnable yet,
+            // so SetModel cannot be used because its internal policy factory is null.
+            // Populate BehaviorParameters directly in that case; LazyInitialize will
+            // create the inference policy when the spawned clone becomes active.
+            if (isActiveAndEnabled)
+            {
+                SetModel(BehaviorName, model, inferenceDevice);
+                parameters.BehaviorType = BehaviorType.InferenceOnly;
+            }
+            else
+            {
+                parameters.Model = model;
+                parameters.InferenceDevice = inferenceDevice;
+                parameters.BehaviorName = BehaviorName;
+                parameters.BehaviorType = BehaviorType.InferenceOnly;
+            }
+            ConfiguredModelId = string.IsNullOrWhiteSpace(modelId) ? model.name : modelId;
             controlEnabled = true;
         }
 #endif
@@ -231,6 +267,12 @@ namespace EvoLife.AI
             migrationArrivalRewarded = false;
             previousIntent = ecologicalIntent != null ? ecologicalIntent.Intent : Common.AnimalIntentKind.Patrol;
             previousTurn = 0f;
+            huntNoProgressSeconds = 0f;
+            safeHoldSeconds = 0f;
+            postFleeRecoverySeconds = 0f;
+            hasPreviousGroupDistance = false;
+            escapeCompletionRewarded = false;
+            predatorFeedRewarded = false;
             if (resetLocalPoseOnEpisodeBegin && startPoseCaptured)
             {
                 transform.SetPositionAndRotation(episodeStartPosition, episodeStartRotation);
@@ -302,7 +344,25 @@ namespace EvoLife.AI
                     actionExecutor.LastInteractionSucceeded,
                     actionExecutor.LastInteractionKilledTarget)
                 : 0f;
-            AddReward(signal.Reward + interactionReward + MovementShapingReward());
+            var currentIntent = ecologicalIntent != null
+                ? ecologicalIntent.Intent
+                : Common.AnimalIntentKind.Patrol;
+            if (identity != null && identity.Role == Common.CreatureRole.Predator
+                && currentIntent == Common.AnimalIntentKind.Feed
+                && actionExecutor != null
+                && actionExecutor.LastInteraction == CreatureActionSchema.InteractionEat
+                && actionExecutor.LastInteractionSucceeded
+                && !predatorFeedRewarded)
+            {
+                interactionReward += rewardSettings.FirstCarcassFeedReward;
+                predatorFeedRewarded = true;
+            }
+            if (currentIntent != Common.AnimalIntentKind.Feed) predatorFeedRewarded = false;
+            var denseReward = Mathf.Clamp(
+                signal.Reward + MovementShapingReward(),
+                -rewardSettings.DenseRewardCapPerDecision,
+                rewardSettings.DenseRewardCapPerDecision);
+            AddReward(denseReward + interactionReward);
 
             if (signal.TerminateEpisode || (vitals != null && !vitals.IsAlive))
             {
@@ -499,10 +559,24 @@ namespace EvoLife.AI
         float MovementShapingReward()
         {
             var reward = 0f;
+            var currentIntent = ecologicalIntent != null ? ecologicalIntent.Intent : Common.AnimalIntentKind.Patrol;
             if (ecologicalIntent != null && ecologicalIntent.HasGoal)
             {
                 var distance = ecologicalIntent.RemainingDistance;
-                if (hasGoalDistance) reward += Mathf.Clamp(previousGoalDistance - distance, -1f, 1f) * rewardSettings.GoalProgressScale;
+                if (hasGoalDistance)
+                {
+                    var progress = Mathf.Clamp(previousGoalDistance - distance, -1f, 1f);
+                    var scale = currentIntent == Common.AnimalIntentKind.Stalk
+                        ? rewardSettings.StalkProgressScale
+                        : currentIntent == Common.AnimalIntentKind.Chase
+                            ? rewardSettings.ChaseProgressScale
+                            : rewardSettings.GoalProgressScale;
+                    reward += progress * scale;
+                    if ((currentIntent == Common.AnimalIntentKind.Stalk || currentIntent == Common.AnimalIntentKind.Chase)
+                        && progress <= 0.01f)
+                        huntNoProgressSeconds += 0.1f;
+                    else if (progress > 0.01f) huntNoProgressSeconds = 0f;
+                }
                 previousGoalDistance = distance;
                 hasGoalDistance = true;
             }
@@ -523,16 +597,73 @@ namespace EvoLife.AI
                         * rewardSettings.CrowdingPenalty;
             }
 
-            var currentIntent = ecologicalIntent != null ? ecologicalIntent.Intent : Common.AnimalIntentKind.Patrol;
             if (currentIntent == Common.AnimalIntentKind.Flee && identity != null
                 && SocialGroupMember.TryFindNearestRole(transform, identity, Common.CreatureRole.Predator, out _, out var threatDistance))
             {
                 if (hasThreatDistance)
                     reward += Mathf.Clamp(threatDistance - previousThreatDistance, -1f, 1f) * rewardSettings.FleeProgressScale;
+                if (threatDistance >= PredationEcology.ActiveFleeDistance)
+                {
+                    safeHoldSeconds += 0.1f;
+                    if (!escapeCompletionRewarded && safeHoldSeconds >= 2f)
+                    {
+                        reward += rewardSettings.EscapeCompletionReward;
+                        escapeCompletionRewarded = true;
+                    }
+                }
+                else safeHoldSeconds = 0f;
                 previousThreatDistance = threatDistance;
                 hasThreatDistance = true;
+
+                // Teach the raw tactical policy to choose an escape heading itself.
+                // This is evaluated before planner arbitration and therefore reduces,
+                // rather than rewards reliance on the deterministic safety override.
+                if (ecologicalIntent != null && ecologicalIntent.HasThreat)
+                {
+                    var away = transform.position - ecologicalIntent.ThreatPosition;
+                    away.y = 0f;
+                    if (away.sqrMagnitude > 0.001f)
+                    {
+                        var proposedHeading = Quaternion.AngleAxis(
+                            actionBuffer[CreatureActionSchema.IndexTurn] * 70f,
+                            Vector3.up) * transform.forward;
+                        var alignment = Mathf.Clamp01(Vector3.Dot(proposedHeading.normalized, away.normalized));
+                        reward += alignment
+                            * Mathf.Clamp01(actionBuffer[CreatureActionSchema.IndexForward])
+                            * rewardSettings.EscapeHeadingReward;
+                    }
+                }
+                if (threatDistance < PredationEcology.HardSafetyDistance)
+                {
+                    var pressure = 1f - Mathf.Clamp01(threatDistance / PredationEcology.HardSafetyDistance);
+                    reward -= pressure * rewardSettings.HardSafetyPenalty;
+                }
             }
-            else hasThreatDistance = false;
+            else
+            {
+                hasThreatDistance = false;
+                safeHoldSeconds = 0f;
+            }
+
+            if (previousIntent == Common.AnimalIntentKind.Flee && currentIntent != Common.AnimalIntentKind.Flee)
+            {
+                postFleeRecoverySeconds = 18f;
+                reward += rewardSettings.FleeRecoveryReward;
+            }
+            if (postFleeRecoverySeconds > 0f)
+            {
+                postFleeRecoverySeconds = Mathf.Max(0f, postFleeRecoverySeconds - 0.1f);
+                if (socialGroup != null)
+                {
+                    var groupDistance = Vector3.Distance(transform.position, socialGroup.GroupCenter);
+                    if (hasPreviousGroupDistance)
+                        reward += Mathf.Clamp(previousGroupDistance - groupDistance, -1f, 1f)
+                            * rewardSettings.HerdRejoinProgressScale;
+                    previousGroupDistance = groupDistance;
+                    hasPreviousGroupDistance = true;
+                }
+            }
+            else hasPreviousGroupDistance = false;
 
             if (currentIntent == Common.AnimalIntentKind.Migrate && ecologicalIntent != null)
             {
@@ -550,7 +681,57 @@ namespace EvoLife.AI
                     || previousIntent == Common.AnimalIntentKind.Chase && currentIntent == Common.AnimalIntentKind.Attack
                     || previousIntent == Common.AnimalIntentKind.Attack && currentIntent == Common.AnimalIntentKind.Feed;
                 if (validHuntTransition) reward += rewardSettings.HuntPhaseTransitionReward;
+                if (currentIntent == Common.AnimalIntentKind.Chase)
+                {
+                    reward -= Mathf.Max(0f, actionBuffer[CreatureActionSchema.IndexSprintOrEffort])
+                        * rewardSettings.ChaseEffortPenalty;
+                    if (huntNoProgressSeconds >= 2f) reward -= rewardSettings.ChaseNoProgressPenalty;
+                }
+                else if (currentIntent != Common.AnimalIntentKind.Stalk) huntNoProgressSeconds = 0f;
+
+                if ((currentIntent == Common.AnimalIntentKind.Stalk
+                        || currentIntent == Common.AnimalIntentKind.Chase
+                        || currentIntent == Common.AnimalIntentKind.Attack)
+                    && ecologicalIntent != null && ecologicalIntent.HasGoal)
+                {
+                    // Reward the policy's raw proposal, before planner arbitration, for
+                    // choosing the target-relative heading and forward movement itself.
+                    var toGoal = ecologicalIntent.GoalPosition - transform.position;
+                    toGoal.y = 0f;
+                    if (toGoal.sqrMagnitude > 0.001f)
+                    {
+                        var proposedHeading = Quaternion.AngleAxis(
+                            actionBuffer[CreatureActionSchema.IndexTurn] * 70f,
+                            Vector3.up) * transform.forward;
+                        var alignment = Mathf.Clamp01(Vector3.Dot(
+                            proposedHeading.normalized,
+                            toGoal.normalized));
+                        reward += alignment
+                            * Mathf.Clamp01(actionBuffer[CreatureActionSchema.IndexForward])
+                            * rewardSettings.HuntHeadingReward;
+                    }
+
+                    if (actionExecutor != null
+                        && actionExecutor.OverrideReason.StartsWith(
+                            "hunt-recovery:", System.StringComparison.Ordinal))
+                    {
+                        var rescueError = (
+                            Mathf.Abs(actionExecutor.RawForward - actionExecutor.AppliedForward)
+                            + Mathf.Abs(actionExecutor.RawTurn - actionExecutor.AppliedTurn)
+                            + Mathf.Abs(actionExecutor.RawSprintOrEffort - actionExecutor.AppliedSprintOrEffort)) / 3f;
+                        reward -= rescueError * rewardSettings.HuntRecoveryReliancePenalty;
+                    }
+                }
             }
+            if (currentIntent == Common.AnimalIntentKind.Rest)
+            {
+                var rawMagnitude = Mathf.Abs(actionBuffer[CreatureActionSchema.IndexForward])
+                    + Mathf.Abs(actionBuffer[CreatureActionSchema.IndexTurn])
+                    + Mathf.Abs(actionBuffer[CreatureActionSchema.IndexSprintOrEffort]);
+                reward -= rawMagnitude * rewardSettings.SleepRawActionPenaltyScale;
+            }
+            if (currentIntent != Common.AnimalIntentKind.Flee && postFleeRecoverySeconds <= 0f)
+                escapeCompletionRewarded = false;
             previousIntent = currentIntent;
             return reward;
         }

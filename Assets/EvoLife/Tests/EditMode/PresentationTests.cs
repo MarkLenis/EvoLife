@@ -124,6 +124,30 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void EventVisualAdapter_WildfireActivatesMeshBeacons()
+        {
+            var root = new GameObject("WildfireVisual");
+            try
+            {
+                var events = root.AddComponent<EnvironmentalEventManager>();
+                var adapter = root.AddComponent<EnvironmentalEventVisualAdapter>();
+                adapter.EnableEffects = true;
+                adapter.Bind(events);
+                Assert.AreEqual(EnvironmentalEventTriggerResult.Started, events.TryTrigger(EnvironmentalEventKind.Wildfire));
+                adapter.RefreshVisuals();
+                Assert.IsTrue(adapter.WildfireVisible);
+                Assert.Greater(adapter.ActiveEffectCount, 0);
+                Assert.IsNotNull(root.transform.Find("EventEffects/WildfireEffects/Beacons"));
+                Assert.IsNotNull(root.transform.Find("EventEffects/WildfireEffects/Beacons/MeshBeacon_0/Cluster_0/FireBed"));
+                Assert.IsNull(root.transform.Find("EventEffects/WildfireEffects/Beacons/MeshBeacon_0/FireColumn"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void PresentationComponents_TolerateMissingOptionalReferences()
         {
             var root = new GameObject("PresentationMissingRefs");

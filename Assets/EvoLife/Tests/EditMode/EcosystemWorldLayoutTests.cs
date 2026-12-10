@@ -33,6 +33,69 @@ namespace EvoLife.Tests
         }
 
         [Test]
+        public void SeededLayout_IsDeterministicAndVariesBySeed()
+        {
+            var a = EcosystemWorldLayout.CreateSeededLayout(4, 4, 4, false);
+            var b = EcosystemWorldLayout.CreateSeededLayout(4, 4, 4, false);
+            var c = EcosystemWorldLayout.CreateSeededLayout(99, 99, 99, false);
+
+            Assert.AreEqual(a.WaterSites.Count, b.WaterSites.Count);
+            Assert.AreEqual(a.FoodPatches.Count, b.FoodPatches.Count);
+            Assert.AreEqual(a.HerbivoreClusters.Count, b.HerbivoreClusters.Count);
+            Assert.AreEqual(a.PredatorClusters.Count, b.PredatorClusters.Count);
+            Assert.AreEqual(a.WaterSites[0].Position, b.WaterSites[0].Position);
+            Assert.AreEqual(a.FoodPatches[0].Center, b.FoodPatches[0].Center);
+            Assert.AreEqual(a.HerbivoreClusters[0].Center, b.HerbivoreClusters[0].Center);
+            Assert.AreEqual(a.PredatorClusters[0].Center, b.PredatorClusters[0].Center);
+
+            var differed = false;
+            for (var i = 0; i < a.WaterSites.Count; i++)
+            {
+                if (a.WaterSites[i].Position != c.WaterSites[i].Position)
+                {
+                    differed = true;
+                    break;
+                }
+            }
+
+            for (var i = 0; !differed && i < a.FoodPatches.Count; i++)
+            {
+                if (a.FoodPatches[i].Center != c.FoodPatches[i].Center)
+                {
+                    differed = true;
+                }
+            }
+
+            for (var i = 0; !differed && i < a.HerbivoreClusters.Count; i++)
+            {
+                if (a.HerbivoreClusters[i].Center != c.HerbivoreClusters[i].Center)
+                {
+                    differed = true;
+                }
+            }
+
+            Assert.IsTrue(differed, "Different seeds should move at least one layout center.");
+
+            var inner = EcosystemWorldLayout.EcologicalInnerRadius;
+            for (var i = 0; i < a.WaterSites.Count; i++)
+            {
+                var planar = new Vector3(a.WaterSites[i].Position.x, 0f, a.WaterSites[i].Position.z);
+                Assert.LessOrEqual(planar.magnitude, inner + 0.01f);
+            }
+
+            for (var i = 0; i < a.PredatorClusters.Count; i++)
+            {
+                var distance = EcosystemWorldLayout.NearestHerbivoreDistance(
+                    a.PredatorClusters[i].Center,
+                    a.HerbivoreClusters);
+                Assert.GreaterOrEqual(distance, EcosystemWorldLayout.MinPredatorHerbivoreStandoff - 0.01f);
+            }
+
+            Assert.AreEqual(64, EcosystemWorldLayout.SumClusterCount(a.HerbivoreClusters));
+            Assert.AreEqual(8, EcosystemWorldLayout.SumClusterCount(a.PredatorClusters));
+        }
+
+        [Test]
         public void FoodPatchesAndWater_AreAuthoredAndInRange()
         {
             Assert.GreaterOrEqual(EcosystemWorldLayout.FoodPatches.Count, 15);
@@ -164,11 +227,18 @@ namespace EvoLife.Tests
                 var b = CreateLayoutManager(objects, 4);
                 a.PlaceResources();
                 b.PlaceResources();
-                Assert.AreEqual(EcosystemWorldLayout.WaterSites.Count, a.Waters.Count);
+                Assert.AreEqual(a.Waters.Count, b.Waters.Count);
+                Assert.GreaterOrEqual(a.Waters.Count, 6);
                 Assert.AreEqual(a.Waters[0].Position, b.Waters[0].Position);
                 Assert.AreEqual(a.Plants.Count, b.Plants.Count);
                 Assert.GreaterOrEqual(a.Plants.Count, 280);
                 Assert.AreEqual(a.Plants[0].Position, b.Plants[0].Position);
+
+                var other = CreateLayoutManager(objects, 99);
+                other.PlaceResources();
+                var layoutChanged = a.Waters[0].Position != other.Waters[0].Position
+                    || a.Plants[0].Position != other.Plants[0].Position;
+                Assert.IsTrue(layoutChanged, "Different master seeds should change water or plant placement.");
             }
             finally
             {
@@ -190,20 +260,18 @@ namespace EvoLife.Tests
             objects.Add(go);
             var registry = go.AddComponent<ResourceRegistry>();
             var manager = go.AddComponent<ResourceManager>();
-            var water = new List<Vector3>();
-            var sites = EcosystemWorldLayout.WaterSites;
-            for (var i = 0; i < sites.Count; i++)
-            {
-                water.Add(sites[i].Position);
-            }
-
+            var layout = EcosystemWorldLayout.CreateSeededLayout(
+                DeterministicSeeds.WaterPlacement(masterSeed),
+                DeterministicSeeds.PlantPlacement(masterSeed),
+                DeterministicSeeds.FounderPositions(masterSeed),
+                fullLoadBenchmark: false);
             manager.Configure(
                 registry,
                 EcosystemWorldLayout.CreateSpawnSettings(DeterministicSeeds.PlantPlacement(masterSeed)),
                 EcosystemWorldLayout.CreateLobes(),
-                water.Count,
-                water,
-                EcosystemWorldLayout.FoodPatches,
+                layout.WaterSites.Count,
+                layout.WaterPositions(),
+                layout.FoodPatches,
                 DeterministicSeeds.WaterPlacement(masterSeed));
             return manager;
         }

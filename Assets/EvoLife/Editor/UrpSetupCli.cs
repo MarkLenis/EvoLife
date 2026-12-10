@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -29,9 +30,27 @@ namespace EvoLife.EditorTools
                 AssetDatabase.CreateAsset(pipeline, PipelinePath);
             }
 
+            if (!renderer.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>().Any())
+            {
+                var ambientOcclusion = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+                ambientOcclusion.name = "EvoLife Lightweight SSAO";
+                ambientOcclusion.Create();
+                AssetDatabase.AddObjectToAsset(ambientOcclusion, renderer);
+                renderer.rendererFeatures.Add(ambientOcclusion);
+                EditorUtility.SetDirty(renderer);
+            }
+
             pipeline.renderScale = 1f;
-            pipeline.msaaSampleCount = 2;
+            pipeline.msaaSampleCount = 4;
             pipeline.shadowDistance = 90f;
+            pipeline.shadowCascadeCount = 2;
+            var pipelineSettings = new SerializedObject(pipeline);
+            var softShadows = pipelineSettings.FindProperty("m_SoftShadowsSupported");
+            if (softShadows != null)
+            {
+                softShadows.boolValue = true;
+                pipelineSettings.ApplyModifiedPropertiesWithoutUndo();
+            }
             pipeline.supportsHDR = true;
             pipeline.supportsCameraDepthTexture = true;
             pipeline.supportsCameraOpaqueTexture = true;

@@ -87,6 +87,31 @@ namespace EvoLife.Environment
             NotifyLighting();
         }
 
+        /// <summary>Presentation helper: snap to sunrise on the current day.</summary>
+        public void JumpToDawn()
+        {
+            EnsureConfigured();
+            cycle.SetNormalizedTimeOfDay(0f);
+            NotifyLighting();
+        }
+
+        /// <summary>Presentation helper: snap to just before the night phase begins.</summary>
+        public void JumpToDusk()
+        {
+            EnsureConfigured();
+            var dusk = nightStartNormalized - 0.03f;
+            cycle.SetNormalizedTimeOfDay(dusk < 0f ? 0f : dusk);
+            NotifyLighting();
+        }
+
+        /// <summary>Presentation helper: snap to an exact clock position, then notify lighting.</summary>
+        public void JumpToNormalizedTime(float normalized)
+        {
+            EnsureConfigured();
+            cycle.SetNormalizedTimeOfDay(normalized);
+            NotifyLighting();
+        }
+
         void EnsureConfigured()
         {
             if (configured)

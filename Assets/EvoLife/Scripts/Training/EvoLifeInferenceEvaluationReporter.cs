@@ -91,6 +91,27 @@ namespace EvoLife.Training
         readonly List<int> trackedPackIds = new List<int>(8);
         readonly HashSet<int> migrationGroupsObserved = new HashSet<int>();
         readonly HashSet<int> migrationGroupsCompleted = new HashSet<int>();
+        readonly Dictionary<EcologicalIntentController, SleepPhase> previousSleepPhase =
+            new Dictionary<EcologicalIntentController, SleepPhase>();
+        readonly Dictionary<EcologicalIntentController, float> chaseDurations =
+            new Dictionary<EcologicalIntentController, float>();
+        readonly Dictionary<int, int> sampledPackMembers = new Dictionary<int, int>();
+        readonly Dictionary<int, int> sampledPackHunters = new Dictionary<int, int>();
+        float herbivoreSleepAgentSeconds;
+        float predatorSleepAgentSeconds;
+        float herbivoreSeekingBedAgentSeconds;
+        float predatorSeekingBedAgentSeconds;
+        int herbivoreSleepAttempts;
+        int predatorSleepAttempts;
+        int herbivoreCompletedSleepBouts;
+        int predatorCompletedSleepBouts;
+        int herbivoreInterruptedSleepBouts;
+        int predatorInterruptedSleepBouts;
+        int peakHerbivoreProne;
+        int peakPredatorProne;
+        float longestPredatorChaseSeconds;
+        float packHuntParticipationTotal;
+        int packHuntParticipationSamples;
         SeasonManager seasons;
 
         public void Configure(
@@ -113,6 +134,7 @@ namespace EvoLife.Training
             herbivoreModel = herbivoreModelName ?? "";
             predatorModel = predatorModelName ?? "";
             outputPath = Path.GetFullPath(jsonOutputPath);
+            CreatureInteractionTelemetry.Reset();
         }
 
         IEnumerator Start()
@@ -247,9 +269,12 @@ namespace EvoLife.Training
                 migration_group_completion_fraction = migrationGroupsObserved.Count > 0
                     ? migrationGroupsCompleted.Count / (float)migrationGroupsObserved.Count : 0f,
                 predator_hunt_attempts = predatorHuntAttempts,
-                successful_hunts = predationDeaths,
+                // A pack episode can only be completed successfully once. Predation deaths remain
+                // available separately as the raw kill count, including any kills that occur while
+                // the reporter still considers the same pack hunt active.
+                successful_hunts = Mathf.Min(predationDeaths, predatorHuntAttempts),
                 hunt_success_fraction = predatorHuntAttempts > 0
-                    ? predationDeaths / (float)predatorHuntAttempts : 0f,
+                    ? Mathf.Min(predationDeaths, predatorHuntAttempts) / (float)predatorHuntAttempts : 0f,
                 predation_deaths_per_simulated_day = elapsedSimulationSeconds > 0f
                     ? predationDeaths / (elapsedSimulationSeconds / PredationEcology.SimulatedDaySeconds) : 0f,
                 projected_predation_fraction_per_ecological_year = initialHerbivores > 0 && elapsedSimulationSeconds > 0f
@@ -265,7 +290,46 @@ namespace EvoLife.Training
                 longest_water_violation_seconds = longestWaterViolation,
                 crowding_agent_fraction = sampledSocialSeconds > 0f ? crowdedAgentSeconds / sampledSocialSeconds : 0f,
                 minimum_same_species_spacing = minimumSameSpeciesSpacing < float.MaxValue ? minimumSameSpeciesSpacing : 0f,
-                frame_time_p99_ms = Percentile99(frameTimesMs)
+                frame_time_p99_ms = Percentile99(frameTimesMs),
+                interaction_failure_fraction = CreatureInteractionTelemetry.InteractionAttempts > 0
+                    ? CreatureInteractionTelemetry.InteractionFailures
+                        / (float)CreatureInteractionTelemetry.InteractionAttempts : 0f,
+                planner_intervention_fraction = CreatureInteractionTelemetry.PlannerSamples > 0
+                    ? CreatureInteractionTelemetry.PlannerInterventions
+                        / (float)CreatureInteractionTelemetry.PlannerSamples : 0f,
+                mean_planner_authority = CreatureInteractionTelemetry.PlannerSamples > 0
+                    ? CreatureInteractionTelemetry.PlannerAuthorityTotal
+                        / CreatureInteractionTelemetry.PlannerSamples : 0f,
+                hunt_recovery_fraction = CreatureInteractionTelemetry.PlannerSamples > 0
+                    ? CreatureInteractionTelemetry.HuntRecoverySamples
+                        / (float)CreatureInteractionTelemetry.PlannerSamples : 0f,
+                herbivore_sleep_agent_fraction = preyIntentAgentSeconds > 0f
+                    ? herbivoreSleepAgentSeconds / preyIntentAgentSeconds : 0f,
+                predator_sleep_agent_fraction = predatorIntentAgentSeconds > 0f
+                    ? predatorSleepAgentSeconds / predatorIntentAgentSeconds : 0f,
+                herbivore_seeking_bed_agent_fraction = preyIntentAgentSeconds > 0f
+                    ? herbivoreSeekingBedAgentSeconds / preyIntentAgentSeconds : 0f,
+                predator_seeking_bed_agent_fraction = predatorIntentAgentSeconds > 0f
+                    ? predatorSeekingBedAgentSeconds / predatorIntentAgentSeconds : 0f,
+                herbivore_sleep_attempts = herbivoreSleepAttempts,
+                predator_sleep_attempts = predatorSleepAttempts,
+                herbivore_completed_sleep_bouts = herbivoreCompletedSleepBouts,
+                predator_completed_sleep_bouts = predatorCompletedSleepBouts,
+                herbivore_interrupted_sleep_bouts = herbivoreInterruptedSleepBouts,
+                predator_interrupted_sleep_bouts = predatorInterruptedSleepBouts,
+                peak_herbivores_prone = peakHerbivoreProne,
+                peak_predators_prone = peakPredatorProne,
+                longest_predator_chase_seconds = longestPredatorChaseSeconds,
+                mean_pack_hunt_participation = packHuntParticipationSamples > 0
+                    ? packHuntParticipationTotal / packHuntParticipationSamples : 0f,
+                predator_chase_mean_planner_authority = CreatureInteractionTelemetry.GetMeanAuthority(
+                    CreatureRole.Predator, AnimalIntentKind.Chase),
+                predator_chase_mean_raw_applied_error = CreatureInteractionTelemetry.GetMeanActionError(
+                    CreatureRole.Predator, AnimalIntentKind.Chase),
+                prey_flee_mean_planner_authority = CreatureInteractionTelemetry.GetMeanAuthority(
+                    CreatureRole.Herbivore, AnimalIntentKind.Flee),
+                prey_flee_mean_raw_applied_error = CreatureInteractionTelemetry.GetMeanActionError(
+                    CreatureRole.Herbivore, AnimalIntentKind.Flee)
             };
 
             var directory = Path.GetDirectoryName(outputPath);
@@ -290,6 +354,10 @@ namespace EvoLife.Training
             }
             var delta = Mathf.Max(0f, now - lastSampleTime);
             lastSampleTime = now;
+            var proneHerbivores = 0;
+            var pronePredators = 0;
+            sampledPackMembers.Clear();
+            sampledPackHunters.Clear();
             // Presentation construction and shader warmup are outside the steady-state budget.
             if (now - startSimulationTime >= 2f && Time.unscaledDeltaTime > 0f)
                 frameTimesMs.Add(Time.unscaledDeltaTime * 1000f);
@@ -330,13 +398,43 @@ namespace EvoLife.Training
                 var intent = ecologicalIntents[i];
                 if (intent == null || !intent.gameObject.activeInHierarchy) continue;
                 intentRoles.TryGetValue(intent, out var role);
+                var sleepPhase = intent.SleepPhase;
+                if (!previousSleepPhase.TryGetValue(intent, out var previousPhase)) previousPhase = SleepPhase.Awake;
+                if (previousPhase == SleepPhase.Awake && sleepPhase == SleepPhase.SeekingBed)
+                {
+                    if (role == CreatureRole.Predator) predatorSleepAttempts++;
+                    else herbivoreSleepAttempts++;
+                }
+                if (previousPhase != SleepPhase.Awake && sleepPhase == SleepPhase.Awake)
+                {
+                    var interrupted = !string.IsNullOrEmpty(intent.SleepInterruptionReason);
+                    if (role == CreatureRole.Predator)
+                    {
+                        if (interrupted) predatorInterruptedSleepBouts++; else predatorCompletedSleepBouts++;
+                    }
+                    else
+                    {
+                        if (interrupted) herbivoreInterruptedSleepBouts++; else herbivoreCompletedSleepBouts++;
+                    }
+                }
+                previousSleepPhase[intent] = sleepPhase;
                 if (role == CreatureRole.Predator)
                 {
                     predatorIntentAgentSeconds += delta;
+                    if (sleepPhase == SleepPhase.SeekingBed) predatorSeekingBedAgentSeconds += delta;
+                    if (intent.IsSleeping) { predatorSleepAgentSeconds += delta; pronePredators++; }
                     if (intent.Intent == AnimalIntentKind.Stalk) predatorStalkAgentSeconds += delta;
                     else if (intent.Intent == AnimalIntentKind.Chase) predatorChaseAgentSeconds += delta;
                     else if (intent.Intent == AnimalIntentKind.Attack) predatorAttackIntentAgentSeconds += delta;
                     else if (intent.Intent == AnimalIntentKind.Feed) predatorFeedAgentSeconds += delta;
+                    if (intent.Intent == AnimalIntentKind.Chase)
+                    {
+                        chaseDurations.TryGetValue(intent, out var chaseDuration);
+                        chaseDuration += delta;
+                        chaseDurations[intent] = chaseDuration;
+                        longestPredatorChaseSeconds = Mathf.Max(longestPredatorChaseSeconds, chaseDuration);
+                    }
+                    else chaseDurations[intent] = 0f;
                     if (intent.IsPostFeedRetreating) predatorPostFeedRetreatAgentSeconds += delta;
                     if (intent.Intent == AnimalIntentKind.Stalk
                         || intent.Intent == AnimalIntentKind.Chase
@@ -347,11 +445,20 @@ namespace EvoLife.Training
                         // per-array fallback for minimal test prefabs without one.
                         var packId = pack != null ? pack.GroupId : -(i + 1);
                         huntingPacksThisSample.Add(packId);
+                        if (pack != null)
+                        {
+                            sampledPackMembers[packId] = Mathf.Max(pack.GroupMemberCount,
+                                sampledPackMembers.TryGetValue(packId, out var known) ? known : 0);
+                            sampledPackHunters.TryGetValue(packId, out var hunters);
+                            sampledPackHunters[packId] = hunters + 1;
+                        }
                     }
                 }
                 else
                 {
                     preyIntentAgentSeconds += delta;
+                    if (sleepPhase == SleepPhase.SeekingBed) herbivoreSeekingBedAgentSeconds += delta;
+                    if (intent.IsSleeping) { herbivoreSleepAgentSeconds += delta; proneHerbivores++; }
                     if (intent.Intent == AnimalIntentKind.Flee) preyFleeAgentSeconds += delta;
                     else if (intent.Intent == AnimalIntentKind.Migrate) preyMigrateAgentSeconds += delta;
                     if (intent.ThreatResponse == ThreatResponseKind.Alert) preyAlertAgentSeconds += delta;
@@ -376,6 +483,16 @@ namespace EvoLife.Training
                                 migrationGroupsCompleted.Add(herd.GroupId);
                         }
                     }
+                }
+            }
+            peakHerbivoreProne = Mathf.Max(peakHerbivoreProne, proneHerbivores);
+            peakPredatorProne = Mathf.Max(peakPredatorProne, pronePredators);
+            foreach (var pair in sampledPackHunters)
+            {
+                if (sampledPackMembers.TryGetValue(pair.Key, out var members) && members > 0)
+                {
+                    packHuntParticipationTotal += pair.Value / (float)members;
+                    packHuntParticipationSamples++;
                 }
             }
             foreach (var packId in huntingPacksThisSample)
@@ -537,6 +654,28 @@ namespace EvoLife.Training
             public float crowding_agent_fraction;
             public float minimum_same_species_spacing;
             public float frame_time_p99_ms;
+            public float interaction_failure_fraction;
+            public float planner_intervention_fraction;
+            public float mean_planner_authority;
+            public float hunt_recovery_fraction;
+            public float herbivore_sleep_agent_fraction;
+            public float predator_sleep_agent_fraction;
+            public float herbivore_seeking_bed_agent_fraction;
+            public float predator_seeking_bed_agent_fraction;
+            public int herbivore_sleep_attempts;
+            public int predator_sleep_attempts;
+            public int herbivore_completed_sleep_bouts;
+            public int predator_completed_sleep_bouts;
+            public int herbivore_interrupted_sleep_bouts;
+            public int predator_interrupted_sleep_bouts;
+            public int peak_herbivores_prone;
+            public int peak_predators_prone;
+            public float longest_predator_chase_seconds;
+            public float mean_pack_hunt_participation;
+            public float predator_chase_mean_planner_authority;
+            public float predator_chase_mean_raw_applied_error;
+            public float prey_flee_mean_planner_authority;
+            public float prey_flee_mean_raw_applied_error;
         }
     }
 }

@@ -1,6 +1,8 @@
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using EvoLife.AI;
+using EvoLife.Common;
 
 namespace EvoLife.Presentation
 {
@@ -62,6 +64,29 @@ namespace EvoLife.Presentation
                 yield return new WaitForSecondsRealtime(2f);
                 Capture("04-population-allocation.png");
             }
+
+            var sleepDeadline = Time.realtimeSinceStartup + 35f;
+            Transform sleeper = null;
+            while (sleeper == null && Time.realtimeSinceStartup < sleepDeadline)
+            {
+                var candidates = Object.FindObjectsByType<EcologicalIntentController>();
+                for (var i = 0; i < candidates.Length; i++)
+                {
+                    if (candidates[i] != null && candidates[i].SleepPhase == SleepPhase.Sleeping)
+                    {
+                        sleeper = candidates[i].transform;
+                        break;
+                    }
+                }
+                if (sleeper == null) yield return new WaitForSecondsRealtime(0.5f);
+            }
+            if (sleeper != null)
+            {
+                cameras.FollowAnimal(sleeper);
+                yield return new WaitForSecondsRealtime(2.5f);
+                Capture("05-natural-sleep.png");
+            }
+            else Debug.LogWarning("EVOLIFE_CAPTURE_SLEEP_MISSED reason=no_natural_sleeper");
 
             yield return new WaitForSecondsRealtime(2f);
             Debug.Log("EVOLIFE_CAPTURE_COMPLETE directory=" + outputDirectory);

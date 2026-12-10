@@ -28,5 +28,22 @@ namespace EvoLife.UI
             ReproductionThreshold,
             MaximumAge
         };
+
+        public static string FormatLabel(string traitName)
+        {
+            switch (traitName)
+            {
+                case BaseMovementSpeed: return "Speed";
+                case SprintSpeed: return "Sprint";
+                case VisionRange: return "Vision";
+                case MaximumEnergy: return "Max energy";
+                case MetabolismRate: return "Metabolism";
+                case BodySize: return "Body size";
+                case Aggression: return "Aggression";
+                case ReproductionThreshold: return "Repro. thresh.";
+                case MaximumAge: return "Max age";
+                default: return traitName;
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using EvoLife.Common;
 using EvoLife.Creatures;
@@ -12,7 +13,7 @@ namespace EvoLife.AI
     /// when present. If a Rigidbody is attached, motion goes through it instead of fighting
     /// Transform writes.
     /// </summary>
-    public sealed class PlanarMoveActionExecutor : MonoBehaviour, IActionExecutor, ILocomotionTelemetry
+    public sealed class PlanarMoveActionExecutor : MonoBehaviour, IActionExecutor, ILocomotionTelemetry, IActionArbitrationTelemetry
     {
         [SerializeField] float moveSpeed = 3.5f;
         [SerializeField] float fallbackSprintSpeed = 7f;
@@ -64,6 +65,19 @@ namespace EvoLife.AI
         public int AttackInteractionCount { get; private set; }
 
         public int SuccessfulAttackInteractionCount { get; private set; }
+
+        public float RawForward { get; private set; }
+        public float RawTurn { get; private set; }
+        public float RawSprintOrEffort { get; private set; }
+        public int RawInteraction { get; private set; }
+        public float AppliedForward => LastForward;
+        public float AppliedTurn => LastTurn;
+        public float AppliedSprintOrEffort => LastSprintOrEffort;
+        public int AppliedInteraction => LastInteraction;
+        public float PlannerAuthority => ecologicalIntent != null ? ecologicalIntent.LastPlannerAuthority : 0f;
+        public string OverrideReason => ecologicalIntent != null ? ecologicalIntent.LastOverrideReason : "policy";
+
+        public event Action<CreatureInteractionOutcome> InteractionResolved;
 
         public float DesiredSpeed => Mathf.Max(0f, pendingForwardSpeed);
 
@@ -125,6 +139,10 @@ namespace EvoLife.AI
         {
             CreatureActionSchema.ClampTo(continuousActions, clamped);
             interaction = CreatureActionSchema.ClampInteraction(interaction);
+            RawForward = clamped[CreatureActionSchema.IndexForward];
+            RawTurn = clamped[CreatureActionSchema.IndexTurn];
+            RawSprintOrEffort = clamped[CreatureActionSchema.IndexSprintOrEffort];
+            RawInteraction = interaction;
             ecologicalIntent?.FilterActions(clamped, ref interaction);
             CreatureActionSchema.ClampTo(clamped, clamped);
             // Quadrupeds turn before advancing instead of skating backwards.
@@ -149,6 +167,13 @@ namespace EvoLife.AI
 
             LastInteractionSucceeded = CreatureActionExecution.TryApplyInteraction(interactor, interaction);
             LastInteractionKilledTarget = false;
+            var resolvedOutcome = new CreatureInteractionOutcome(
+                interaction,
+                LastInteractionSucceeded,
+                false,
+                interactor == null ? InteractionFailureReason.NoInteractor : InteractionFailureReason.Unavailable,
+                null,
+                transform.position);
             if (interactor is ICreatureInteractionOutcomeSource outcomeSource)
             {
                 var outcome = outcomeSource.LastOutcome;
@@ -156,6 +181,7 @@ namespace EvoLife.AI
                 {
                     LastInteractionSucceeded = outcome.Succeeded;
                     LastInteractionKilledTarget = outcome.TargetKilled;
+                    resolvedOutcome = outcome;
                 }
             }
             if (interaction == CreatureActionSchema.InteractionAttack)
@@ -167,7 +193,21 @@ namespace EvoLife.AI
                 identity != null ? identity.Role : CreatureRole.Herbivore,
                 interaction,
                 LastInteractionSucceeded,
-                LastInteractionKilledTarget);
+                LastInteractionKilledTarget,
+                resolvedOutcome.FailureReason);
+            CreatureInteractionTelemetry.RecordArbitration(
+                identity != null ? identity.Role : CreatureRole.Herbivore,
+                ecologicalIntent != null ? ecologicalIntent.Intent : AnimalIntentKind.Patrol,
+                PlannerAuthority,
+                RawForward,
+                RawTurn,
+                RawSprintOrEffort,
+                LastForward,
+                LastTurn,
+                LastSprintOrEffort,
+                OverrideReason);
+            if (interaction != CreatureActionSchema.InteractionNone)
+                InteractionResolved?.Invoke(resolvedOutcome);
         }
 
         void Update()

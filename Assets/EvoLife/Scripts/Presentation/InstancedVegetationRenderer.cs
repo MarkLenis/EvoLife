@@ -12,6 +12,9 @@ namespace EvoLife.Presentation
     public sealed class InstancedVegetationRenderer : MonoBehaviour
     {
         const int MaxInstancesPerDraw = 1023;
+        static readonly int WindStrengthId = Shader.PropertyToID("_WindStrength");
+        static readonly Dictionary<Material, Dictionary<int, Material>> WindVariants =
+            new Dictionary<Material, Dictionary<int, Material>>();
 
         sealed class Batch
         {
@@ -29,7 +32,15 @@ namespace EvoLife.Presentation
         public int InstanceCount => instanceCount;
         public int BatchCount => batches.Count;
 
-        public void Add(GameObject prefab, Vector3 position, Quaternion rotation, float scale, bool castShadows)
+        /// <param name="wind">Foliage sway amplitude. Zero leaves the source material untouched,
+        /// so rocks and other rigid decor keep sharing a batch with their authored material.</param>
+        public void Add(
+            GameObject prefab,
+            Vector3 position,
+            Quaternion rotation,
+            float scale,
+            bool castShadows,
+            float wind = 0f)
         {
             if (prefab == null)
             {
@@ -59,6 +70,7 @@ namespace EvoLife.Presentation
                         continue;
                     }
 
+                    material = WindVariant(material, wind);
                     material.enableInstancing = true;
                     FindOrCreate(mesh, material, subMesh, castShadows).Matrices.Add(rootMatrix * relative);
                 }
@@ -78,6 +90,41 @@ namespace EvoLife.Presentation
             {
                 Draw(batches[i]);
             }
+        }
+
+        /// <summary>
+        /// Returns a cached runtime copy carrying the requested sway. Copying instead of
+        /// writing to the shared asset keeps checked-in materials clean in the Editor while
+        /// still leaving exactly one material per (source, wind) pair for batching.
+        /// </summary>
+        static Material WindVariant(Material source, float wind)
+        {
+            if (wind <= 0f || source == null || !source.HasProperty(WindStrengthId))
+            {
+                return source;
+            }
+
+            var key = Mathf.RoundToInt(wind * 1000f);
+            if (!WindVariants.TryGetValue(source, out var byStrength))
+            {
+                byStrength = new Dictionary<int, Material>();
+                WindVariants[source] = byStrength;
+            }
+
+            if (byStrength.TryGetValue(key, out var variant) && variant != null)
+            {
+                return variant;
+            }
+
+            variant = new Material(source)
+            {
+                name = source.name + " (Wind " + key + ")",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true
+            };
+            variant.SetFloat(WindStrengthId, key / 1000f);
+            byStrength[key] = variant;
+            return variant;
         }
 
         Batch FindOrCreate(Mesh mesh, Material material, int subMesh, bool castShadows)

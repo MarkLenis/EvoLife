@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using EvoLife.Common;
+using UnityEngine;
 
 namespace EvoLife.UI
 {
@@ -48,6 +49,7 @@ namespace EvoLife.UI
         public string StatusLine;
         public HudMeter[] Meters;
         public HudFact[] Facts;
+        public HudFact[] GenomeFacts;
     }
 
     public sealed class CreatureHudInputs
@@ -95,13 +97,17 @@ namespace EvoLife.UI
                 IsAlive = alive,
                 Subtitle = FormatSubtitle(snapshot, role, alive),
                 StatusLine = FormatStatusLine(snapshot),
-                Meters = BuildMeters(vitals, dayLength),
-                Facts = BuildFacts(snapshot, dayLength)
+                Meters = BuildMeters(vitals, dayLength, snapshot),
+                Facts = BuildBehaviorFacts(snapshot),
+                GenomeFacts = BuildGenomeFacts(snapshot)
             };
             return model;
         }
 
-        public static HudMeter[] BuildMeters(IReadOnlyVitalState vitals, float dayDurationSeconds)
+        public static HudMeter[] BuildMeters(
+            IReadOnlyVitalState vitals,
+            float dayDurationSeconds,
+            SelectedCreatureSnapshot snapshot = null)
         {
             return new[]
             {
@@ -109,7 +115,7 @@ namespace EvoLife.UI
                 Meter("Hunger", vitals?.Hunger, vitals?.MaxHunger, HudMeterPolarity.LowerIsBetter),
                 Meter("Thirst", vitals?.Thirst, vitals?.MaxThirst, HudMeterPolarity.LowerIsBetter),
                 Meter("Energy", vitals?.Energy, vitals?.MaxEnergy, HudMeterPolarity.HigherIsBetter),
-                AgeMeter(vitals, dayDurationSeconds)
+                AgeMeter(vitals, dayDurationSeconds, snapshot)
             };
         }
 
@@ -153,7 +159,8 @@ namespace EvoLife.UI
                 IsAlive = false,
                 StatusLine = reason,
                 Meters = BuildMeters(null, 0f),
-                Facts = new HudFact[0]
+                Facts = new HudFact[0],
+                GenomeFacts = new HudFact[0]
             };
         }
 
@@ -187,7 +194,10 @@ namespace EvoLife.UI
             };
         }
 
-        static HudMeter AgeMeter(IReadOnlyVitalState vitals, float dayDurationSeconds)
+        static HudMeter AgeMeter(
+            IReadOnlyVitalState vitals,
+            float dayDurationSeconds,
+            SelectedCreatureSnapshot snapshot)
         {
             if (vitals == null || vitals.MaxAge <= 0f)
             {
@@ -203,13 +213,23 @@ namespace EvoLife.UI
             }
 
             var fill = Clamp01(vitals.Age / vitals.MaxAge);
+            var stage = LifeStage(fill);
+            var value = FormatDuration(vitals.Age, dayDurationSeconds)
+                + " / "
+                + FormatDuration(vitals.MaxAge, dayDurationSeconds)
+                + "  (" + stage + ")";
+            if (stage == "juvenile" && snapshot != null && snapshot.Lineage != null && snapshot.Lineage.Generation > 0)
+            {
+                var growth = Mathf.Clamp01(vitals.Age / 35f);
+                value += "  ·  growth "
+                    + Mathf.RoundToInt(growth * 100f).ToString(CultureInfo.InvariantCulture)
+                    + "%";
+            }
+
             return new HudMeter
             {
                 Label = "Age",
-                Value = FormatDuration(vitals.Age, dayDurationSeconds)
-                    + " / "
-                    + FormatDuration(vitals.MaxAge, dayDurationSeconds)
-                    + "  (" + LifeStage(fill) + ")",
+                Value = value,
                 Fill = fill,
                 HasValue = true,
                 Polarity = HudMeterPolarity.Neutral,
@@ -232,7 +252,7 @@ namespace EvoLife.UI
             return "elder";
         }
 
-        static HudFact[] BuildFacts(SelectedCreatureSnapshot snapshot, float dayDurationSeconds)
+        static HudFact[] BuildBehaviorFacts(SelectedCreatureSnapshot snapshot)
         {
             var facts = new List<HudFact>(12);
             Add(facts, "ID", snapshot.Identity != null ? snapshot.Identity.Id.ToString() : Unavailable);
@@ -252,6 +272,7 @@ namespace EvoLife.UI
             Add(facts, "Wants", snapshot.Intent != null ? snapshot.Intent.Intent.ToString() : Unavailable);
             Add(facts, "Threat", FormatThreat(snapshot.Threat));
             Add(facts, "Brain", PolicyDisplayFormatter.FormatKind(snapshot.Policy));
+
             if (snapshot.Vitals != null && !snapshot.Vitals.IsAlive)
             {
                 Add(facts, "Died of", snapshot.Vitals.CauseOfDeath.HasValue
@@ -259,6 +280,26 @@ namespace EvoLife.UI
                     : DeathCauseNames.ToWireName(DeathCause.Unknown));
             }
 
+            return facts.ToArray();
+        }
+
+        static HudFact[] BuildGenomeFacts(SelectedCreatureSnapshot snapshot)
+        {
+            var facts = new List<HudFact>(12);
+            var traits = CreatureInspectorPresenter.BuildTraits(snapshot.Genome);
+            Add(facts, "Count", traits.Length.ToString(CultureInfo.InvariantCulture));
+            for (var i = 0; i < traits.Length; i++)
+            {
+                Add(facts, CanonicalTraitNames.FormatLabel(traits[i].Name), traits[i].Value);
+            }
+
+            return facts.ToArray();
+        }
+
+        static HudFact[] BuildFacts(SelectedCreatureSnapshot snapshot, float dayDurationSeconds)
+        {
+            var facts = new List<HudFact>(BuildBehaviorFacts(snapshot));
+            facts.AddRange(BuildGenomeFacts(snapshot));
             return facts.ToArray();
         }
 

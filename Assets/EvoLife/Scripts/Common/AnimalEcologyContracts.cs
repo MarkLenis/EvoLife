@@ -48,6 +48,37 @@ namespace EvoLife.Common
         float IntentAgeSeconds { get; }
     }
 
+    public enum SleepPhase : byte
+    {
+        Awake = 0,
+        SeekingBed = 1,
+        LyingDown = 2,
+        Sleeping = 3,
+        Waking = 4
+    }
+
+    public enum SleepBoutKind : byte
+    {
+        None = 0,
+        DaytimeDoze = 1,
+        Circadian = 2,
+        EnergyRecovery = 3,
+        FailedHunt = 4,
+        PostFeed = 5
+    }
+
+    /// <summary>Read-only presentation/diagnostic view of a planner-owned sleep bout.</summary>
+    public interface IReadOnlySleepState
+    {
+        bool IsSleeping { get; }
+        float SleepRemainingSeconds { get; }
+        float SleepAnimationPlaybackRate { get; }
+        SleepPhase SleepPhase { get; }
+        SleepBoutKind SleepBoutKind { get; }
+        Vector3 BedPosition { get; }
+        string SleepInterruptionReason { get; }
+    }
+
     public interface IReadOnlyThreatResponse
     {
         ThreatResponseKind ThreatResponse { get; }
@@ -55,6 +86,16 @@ namespace EvoLife.Common
         Vector3 ThreatPosition { get; }
         float ThreatDistance { get; }
         bool ThreatIsActivelyHunting { get; }
+    }
+
+    /// <summary>Planner timing exposed to the tactical policy without transferring ownership.</summary>
+    public interface IReadOnlyTacticalState
+    {
+        float HuntElapsedSeconds { get; }
+        float HuntCooldownSeconds { get; }
+        bool IsActivelyHunting { get; }
+        bool IsPostFeedRetreating { get; }
+        bool HasAttackSlot { get; }
     }
 
     public interface ILocomotionTelemetry
@@ -72,6 +113,7 @@ namespace EvoLife.Common
     {
         int GroupId { get; }
         bool IsGroupLeader { get; }
+        int GroupMemberCount { get; }
         int NearbyMemberCount { get; }
         Vector3 GroupCenter { get; }
         Vector3 GroupHeading { get; }

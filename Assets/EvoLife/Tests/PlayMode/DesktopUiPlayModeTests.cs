@@ -227,6 +227,7 @@ namespace EvoLife.Tests
             Trigger(kind);
             return EnvironmentalEventTriggerResult.Started;
         }
+
     }
 
     sealed class PlayModeIdentity : MonoBehaviour, ICreatureIdentity
